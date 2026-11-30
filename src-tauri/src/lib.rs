@@ -968,6 +968,85 @@ fn tray_shortcut_labels(settings: &Settings) -> (String, String) {
     )
 }
 
+/// Start with Windows is a release-only setting: a debug build loads its
+/// windows from the Vite dev server, and autostarting it after login only
+/// shows "localhost refused to connect" (issue #80).
+fn autostart_editable() -> bool {
+    !cfg!(debug_assertions)
+}
+
+fn autostart_label() -> &'static str {
+    if autostart_editable() {
+        "Start with Windows"
+    } else {
+        "Start with Windows (release builds only)"
+    }
+}
+
+/// The executable a `Run` command starts. The autostart plugin writes
+/// `C:\…\purser.exe --autostart`; older versions quoted the path.
+fn autostart_command_exe(command: &str) -> &str {
+    let command = command.trim();
+    command
+        .strip_suffix(" --autostart")
+        .unwrap_or(command)
+        .trim()
+        .trim_matches('"')
+}
+
+/// Whether a `Run` command starts `exe` (Windows compares paths without case).
+fn autostart_command_runs(command: &str, exe: &str) -> bool {
+    autostart_command_exe(command).eq_ignore_ascii_case(exe)
+}
+
+/// The command registered for this app (`…\Run`, under the value name the
+/// autostart plugin uses), if any. The plugin writes `HKCU` unless the first
+/// run was elevated, which puts it in `HKLM`.
+#[cfg(windows)]
+fn registered_autostart_command(app: &AppHandle) -> Option<String> {
+    use winreg::{
+        enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
+        RegKey,
+    };
+
+    let name = &app.package_info().name;
+    [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
+        .iter()
+        .find_map(|root| {
+            RegKey::predef(*root)
+                .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
+                .and_then(|key| key.get_value::<String, _>(name))
+                .ok()
+        })
+}
+
+/// Whether the entry starts something other than this exe: a moved install,
+/// or a dev build that registered itself before this fix.
+#[cfg(windows)]
+fn autostart_points_elsewhere(app: &AppHandle) -> bool {
+    let (Some(command), Ok(exe)) = (registered_autostart_command(app), std::env::current_exe())
+    else {
+        return false;
+    };
+    !autostart_command_runs(&command, &exe.to_string_lossy())
+}
+
+#[cfg(not(windows))]
+fn autostart_points_elsewhere(_app: &AppHandle) -> bool {
+    false
+}
+
+/// Points an enabled entry at this exe again. Debug builds never touch it:
+/// their exe can't start without the Vite dev server.
+fn repair_autostart(app: &AppHandle) {
+    if !autostart_editable() {
+        return;
+    }
+    if app.autolaunch().is_enabled().unwrap_or(false) && autostart_points_elsewhere(app) {
+        let _ = app.autolaunch().enable();
+    }
+}
+
 /// Sets the tray menu's shortcut texts and check marks from the settings and
 /// the autostart state.
 fn refresh_tray_items(app: &AppHandle) {
@@ -1019,10 +1098,13 @@ fn build_app_menu(
     let (add_text, list_text) = tray_shortcut_labels(&settings);
     let add = item("add", &add_text)?;
     let list = item("list", &list_text)?;
-    let autostart = check(
+    let autostart = CheckMenuItem::with_id(
+        app,
         "autostart",
-        "Start with Windows",
+        autostart_label(),
+        autostart_editable(),
         app.autolaunch().is_enabled().unwrap_or(false),
+        None::<&str>,
     )?;
     let hour24 = check("hour24", "24-hour clock", settings.hour24)?;
     let auto_update = check(
@@ -1100,14 +1182,19 @@ fn on_app_menu_event(app: &AppHandle, event: MenuEvent) {
         "fulllist" => show_list(app, serde_json::Value::Null),
         "import" => start_import(app),
         "autostart" => {
-            let enable = !app.autolaunch().is_enabled().unwrap_or(false);
-            let _ = if enable {
-                app.autolaunch().enable()
-            } else {
-                app.autolaunch().disable()
-            };
-            // shows the actual state, also when switching it failed
-            refresh_tray_items(app);
+            // the item is disabled in debug builds (see `autostart_editable`);
+            // never register the dev exe, which would come up without its
+            // Vite dev server after login
+            if autostart_editable() {
+                let enable = !app.autolaunch().is_enabled().unwrap_or(false);
+                let _ = if enable {
+                    app.autolaunch().enable()
+                } else {
+                    app.autolaunch().disable()
+                };
+                // shows the actual state, also when switching it failed
+                refresh_tray_items(app);
+            }
         }
         "hour24" => update_settings(app, |s| s.hour24 = !s.hour24),
         "auto_update" => update_settings(app, |s| s.auto_update_check = !s.auto_update_check),
@@ -1318,6 +1405,9 @@ pub fn run() {
                 let _ = app.autolaunch().enable();
                 save_settings(app.handle(), &settings);
             }
+            // a moved install, or an entry a dev build registered earlier,
+            // points at the wrong exe: release builds fix that here
+            repair_autostart(app.handle());
             app.manage(Mutex::new(settings));
             app.manage(SheetOwner(Mutex::new(None)));
             app.manage(AboutOwner(Mutex::new(None)));
