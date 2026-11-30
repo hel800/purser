@@ -999,11 +999,11 @@ fn autostart_command_runs(command: &str, exe: &str) -> bool {
     autostart_command_exe(command).eq_ignore_ascii_case(exe)
 }
 
-/// The command registered for this app (`…\Run`, under the value name the
-/// autostart plugin uses), if any. The plugin writes `HKCU` unless the first
-/// run was elevated, which puts it in `HKLM`.
+/// The commands registered for this app (`…\Run`, under the value name the
+/// autostart plugin uses), one per hive. The plugin writes `HKCU` unless it
+/// can write `HKLM`, i.e. when the first run was elevated.
 #[cfg(windows)]
-fn registered_autostart_command(app: &AppHandle) -> Option<String> {
+fn registered_autostart_commands(app: &AppHandle) -> Vec<String> {
     use winreg::{
         enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE},
         RegKey,
@@ -1012,28 +1012,37 @@ fn registered_autostart_command(app: &AppHandle) -> Option<String> {
     let name = &app.package_info().name;
     [HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE]
         .iter()
-        .find_map(|root| {
+        .filter_map(|root| {
             RegKey::predef(*root)
                 .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Run")
                 .and_then(|key| key.get_value::<String, _>(name))
                 .ok()
         })
+        .collect()
 }
 
 /// Other platforms have no `Run` key to inspect.
 #[cfg(not(windows))]
-fn registered_autostart_command(_app: &AppHandle) -> Option<String> {
-    None
+fn registered_autostart_commands(_app: &AppHandle) -> Vec<String> {
+    Vec::new()
 }
 
-/// Whether the entry starts something other than this exe: a moved install,
-/// or a dev build that registered itself before this fix.
+/// Whether any of the registered commands starts something other than `exe`.
+fn autostart_commands_point_elsewhere(commands: &[String], exe: &str) -> bool {
+    commands
+        .iter()
+        .any(|command| !autostart_command_runs(command, exe))
+}
+
+/// Whether an entry starts something other than this exe: a moved install,
+/// or a dev build that registered itself before this fix. Both hives are
+/// checked, because a stale value in the one the plugin did not use last
+/// would still launch at login.
 fn autostart_points_elsewhere(app: &AppHandle) -> bool {
-    let (Some(command), Ok(exe)) = (registered_autostart_command(app), std::env::current_exe())
-    else {
+    let Ok(exe) = std::env::current_exe() else {
         return false;
     };
-    !autostart_command_runs(&command, &exe.to_string_lossy())
+    autostart_commands_point_elsewhere(&registered_autostart_commands(app), &exe.to_string_lossy())
 }
 
 /// Points an enabled entry at this exe again. Debug builds never touch it:
@@ -1043,6 +1052,10 @@ fn repair_autostart(app: &AppHandle) {
         return;
     }
     if app.autolaunch().is_enabled().unwrap_or(false) && autostart_points_elsewhere(app) {
+        // disable() clears both hives, enable() re-adds the value in the one
+        // it prefers (HKLM when elevated): a stale value left in the other
+        // hive would still start at login
+        let _ = app.autolaunch().disable();
         let _ = app.autolaunch().enable();
     }
 }

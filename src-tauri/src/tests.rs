@@ -261,3 +261,27 @@ fn compares_autostart_commands_without_case_or_quoting() {
         exe
     ));
 }
+
+#[test]
+fn any_registered_autostart_command_with_another_exe_counts() {
+    let exe = r"C:\Users\Me\AppData\Local\Purser\purser.exe";
+    let good = format!("{exe} --autostart");
+    let stale = r"F:\dev\purser\src-tauri\target\debug\purser.exe --autostart";
+    assert!(!autostart_commands_point_elsewhere(&[], exe));
+    assert!(!autostart_commands_point_elsewhere(
+        std::slice::from_ref(&good),
+        exe
+    ));
+    assert!(!autostart_commands_point_elsewhere(
+        &[good.clone(), good.clone()],
+        exe
+    ));
+    assert!(autostart_commands_point_elsewhere(
+        &[good, stale.to_string()],
+        exe
+    ));
+    assert!(autostart_commands_point_elsewhere(
+        &[stale.to_string()],
+        exe
+    ));
+}
