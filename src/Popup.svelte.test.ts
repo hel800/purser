@@ -386,11 +386,13 @@ describe("category menu", () => {
 
   it("prefers a typed name over a hovered row", async () => {
     await openMenu();
-    await fireEvent.input(menuInput(), { target: { value: "errands" } });
-    await fireEvent.mouseMove(document.querySelector(".menu-item.none")!);
+    // "Wor" still lists "Work" (the live filter), so there is a row to hover
+    await fireEvent.input(menuInput(), { target: { value: "Wor" } });
+    expect(menuRows()).toEqual(["Work"]);
+    await fireEvent.mouseMove(document.querySelector(".menu-item:not(.create)")!);
     await key("Enter", {}, menuInput());
     await waitFor(() => expect(document.querySelector(".menu-backdrop .menu")).toBeNull());
-    expect((await todoNamed("pay rent")).category_name).toBe("errands");
+    expect((await todoNamed("pay rent")).category_name).toBe("Wor");
   });
 
   it("closes with Esc and a click on the backdrop", async () => {

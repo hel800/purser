@@ -128,14 +128,28 @@
   // valid = tag-compatible charset and not a duplicate of another category
   let catNameValid = $derived.by(() => !catEdit || isRenameValid(catEdit.name, catEdit.id, allCategories));
 
-  // the pick list below the "new category" input: every category, then a
-  // "No category" row to remove the assignment
-  let catMenuItems = $derived(buildCatMenuItems(allCategories));
+  // the pick list below the category input, live-filtered by what is typed
+  let catMenuItems = $derived(buildCatMenuItems(allCategories, catMenuValue));
 
   let catMenuCreateValid = $derived(isNewCategoryValid(catMenuValue));
 
   // grayed-out completion of a unique existing category while typing
   let catMenuGhost = $derived(catMenu && catMenuActive === 0 ? categoryGhost(catMenuValue, allCategories) : "");
+
+  // Top edge of the menu when it opened. The live filter changes the list's
+  // height, and a centred card would move its top edge with it; pinned, the
+  // menu keeps its top and shrinks or grows at the bottom instead.
+  let catMenuTop = $state<number | null>(null);
+  let catMenuEl = $state<HTMLElement>();
+
+  $effect(() => {
+    if (!catMenu) {
+      if (catMenuTop !== null) catMenuTop = null;
+      return;
+    }
+    // measured after the menu rendered at its normal, centred position
+    if (catMenuTop === null && catMenuEl) catMenuTop = catMenuEl.getBoundingClientRect().top;
+  });
 
   // live preview of the due-date editor; `past` warns about a date that is
   // already over as it is typed (likely a typo) — Enter still saves it
@@ -398,6 +412,7 @@
     catMenu = { id: todo.id };
     catMenuActive = 0;
     catMenuValue = "";
+    catMenuTop = null;
   }
 
   function closeCatMenu() {
@@ -523,12 +538,12 @@
   function catMenuMove(dir: 1 | -1) {
     catMenuActive = moveCatMenuCursor(catMenuActive, dir, catMenuItems.length);
     // keyboard navigation moves focus so typing lands in the list (j/k nav)
-    // instead of the "new category" input
+    // instead of the category input
     if (catMenuActive === 0) catMenuInput?.focus();
     else catMenuRows[catMenuActive - 1]?.focus();
   }
 
-  // typing or focusing the "new category" input claims the selection, so a
+  // typing or focusing the category input claims the selection, so a
   // row the mouse happened to hover can't hijack Enter (issue #22)
   function catMenuInputActive() {
     catMenuActive = 0;
@@ -540,7 +555,8 @@
       catMenuActive = 0;
       catMenuInput?.focus();
     }
-    // row 0 is the "new category" input — Enter creates it (empty names ignored)
+    // row 0 is the category input — Enter assigns the typed name, creating the
+    // category if it doesn't exist yet (empty names ignored)
     const category = catMenuChoice(activeIndex, catMenuItems, catMenuValue);
     if (category === undefined) return;
     await updateTodoCategory(catMenu.id, category);
@@ -1015,9 +1031,17 @@
 </main>
 
 {#if catMenu}
-  <div class="menu-backdrop" role="presentation" onkeydown={() => {}} onclick={closeCatMenu}>
+  <div
+    class="menu-backdrop"
+    class:pinned={catMenuTop !== null}
+    style:--menu-top={catMenuTop !== null ? `${catMenuTop}px` : null}
+    role="presentation"
+    onkeydown={() => {}}
+    onclick={closeCatMenu}
+  >
     <div
       class="menu"
+      bind:this={catMenuEl}
       role="listbox"
       tabindex="-1"
       onkeydown={() => {}}
@@ -1035,7 +1059,7 @@
               onscroll={syncCatMenuScroll}
               oninput={catMenuInputActive}
               onfocus={catMenuInputActive}
-              placeholder="New category…"
+              placeholder="Type a category…"
               spellcheck="false"
             />
             <!-- always shown: the input's text is transparent, so the overlay
@@ -1069,7 +1093,7 @@
           </li>
         {/each}
       </ul>
-      <div class="menu-hint">Type name · ↑↓ pick · Enter ok · Esc close</div>
+      <div class="menu-hint">Type to filter or create · ↑↓ pick · Enter ok · Esc close</div>
     </div>
   </div>
 {/if}
@@ -1232,6 +1256,13 @@
     align-items: center;
     justify-content: center;
     background: rgb(0 0 0 / 0.45);
+  }
+  /* Once the menu has rendered at its centred spot, keep that top edge: the
+     live filter changes the height, and the card should shrink or grow at the
+     bottom instead of moving the text under the caret. */
+  .menu-backdrop.pinned {
+    align-items: flex-start;
+    padding-top: var(--menu-top, 0);
   }
   .menu {
     width: 240px;

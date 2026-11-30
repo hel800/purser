@@ -25,6 +25,13 @@ describe("buildCatMenuItems", () => {
     ]);
     expect(buildCatMenuItems([])).toEqual([{ kind: "none", key: "none" }]);
   });
+
+  it("keeps only matching categories and drops No category while typing", () => {
+    expect(buildCatMenuItems(CATEGORIES, "shop")).toEqual([
+      { kind: "cat", name: "Workshop", color: "#81c995", key: "c2" },
+    ]);
+    expect(buildCatMenuItems(CATEGORIES, "xyz")).toEqual([]);
+  });
 });
 
 describe("name checks", () => {

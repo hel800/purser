@@ -1,8 +1,9 @@
 import type { Category } from "./db";
+import { matchCategories } from "./filters";
 import { isValidCategoryName } from "./parse";
 
-// The popup's category menu (C): a "new category" input (row 0), then one
-// row per category and a final "No category" row.
+// The popup's category menu (C): a category input (row 0), then one row per
+// category matching what is typed and a final "No category" row.
 
 export interface CatMenuItem {
   kind: "cat" | "none";
@@ -11,15 +12,19 @@ export interface CatMenuItem {
   key: string;
 }
 
-/** The pick list below the input: every category, then "No category". */
-export function buildCatMenuItems(categories: Category[]): CatMenuItem[] {
-  const items: CatMenuItem[] = categories.map((c) => ({
+/**
+ * The pick list below the input: the categories matching `query`, then
+ * "No category". That row only shows while the query is empty, since it
+ * can't match a typed name.
+ */
+export function buildCatMenuItems(categories: Category[], query = ""): CatMenuItem[] {
+  const items: CatMenuItem[] = matchCategories(categories, query).map((c) => ({
     kind: "cat",
     name: c.name,
     color: c.color,
     key: `c${c.id}`,
   }));
-  items.push({ kind: "none", key: "none" });
+  if (!query.trim()) items.push({ kind: "none", key: "none" });
   return items;
 }
 
