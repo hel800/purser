@@ -50,8 +50,8 @@ The two global shortcuts can be reassigned from the keyboard-shortcuts sheet
 
 ### Settings (tray menu → Settings)
 
-- **Start with Windows** — toggles autostart (on by default after the first
-  release-build launch; your choice sticks afterwards)
+- **Start with Windows** - toggles autostart (release builds only; on by
+  default after the first release-build launch, your choice sticks afterwards)
 - **24-hour clock** — switches due-date display between 24 h and 12 h (`5:00 p.m.`);
   stored in `settings.json` next to the database
 - **Date input** — the language due dates are typed and shown in:
@@ -208,8 +208,12 @@ before the update.
 ## Autostart
 
 Release builds register themselves to start with Windows on first launch
-(silently, via `--autostart`); afterwards the tray setting decides. Dev builds
-never auto-enable it.
+(silently, via `--autostart`); afterwards the tray setting decides. If the
+entry starts another exe — a moved install, or a dev build that was registered
+earlier — a release build points it at itself again. Dev builds never
+auto-enable it and leave the tray setting alone: autostarting one after login
+would only show the webview's "localhost refused to connect", because its
+pages come from the Vite dev server.
 
 ## Linux notes
 

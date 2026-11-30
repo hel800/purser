@@ -228,3 +228,60 @@ fn migrations_keep_the_shipped_sql() {
     );
     assert_eq!(MIGRATION_2_SQL, "ALTER TABLE todos ADD COLUMN notes TEXT;");
 }
+
+// autostart
+
+#[test]
+fn reads_the_exe_out_of_autostart_commands() {
+    assert_eq!(
+        autostart_command_exe(r"C:\Program Files\Purser\purser.exe --autostart"),
+        r"C:\Program Files\Purser\purser.exe"
+    );
+    assert_eq!(
+        autostart_command_exe(r#""C:\Program Files\Purser\purser.exe" --autostart"#),
+        r"C:\Program Files\Purser\purser.exe"
+    );
+    assert_eq!(
+        autostart_command_exe(r"C:\Purser\purser.exe"),
+        r"C:\Purser\purser.exe"
+    );
+    assert_eq!(autostart_command_exe("  "), "");
+}
+
+#[test]
+fn compares_autostart_commands_without_case_or_quoting() {
+    let exe = r"C:\Users\Me\AppData\Local\Purser\purser.exe";
+    assert!(autostart_command_runs(&format!("{exe} --autostart"), exe));
+    assert!(autostart_command_runs(
+        &format!("\"{}\" --autostart", exe.to_uppercase()),
+        exe
+    ));
+    assert!(!autostart_command_runs(
+        r"F:\dev\purser\src-tauri\target\debug\purser.exe --autostart",
+        exe
+    ));
+}
+
+#[test]
+fn any_registered_autostart_command_with_another_exe_counts() {
+    let exe = r"C:\Users\Me\AppData\Local\Purser\purser.exe";
+    let good = format!("{exe} --autostart");
+    let stale = r"F:\dev\purser\src-tauri\target\debug\purser.exe --autostart";
+    assert!(!autostart_commands_point_elsewhere(&[], exe));
+    assert!(!autostart_commands_point_elsewhere(
+        std::slice::from_ref(&good),
+        exe
+    ));
+    assert!(!autostart_commands_point_elsewhere(
+        &[good.clone(), good.clone()],
+        exe
+    ));
+    assert!(autostart_commands_point_elsewhere(
+        &[good, stale.to_string()],
+        exe
+    ));
+    assert!(autostart_commands_point_elsewhere(
+        &[stale.to_string()],
+        exe
+    ));
+}
