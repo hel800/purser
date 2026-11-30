@@ -4,7 +4,8 @@
   import { invoke } from "@tauri-apps/api/core";
   import { openUrl } from "@tauri-apps/plugin-opener";
   import { onMount } from "svelte";
-  import { openTodos, doneTodos, type Todo } from "./lib/db";
+  import { openTodos, doneTodos, isReadOnly, sourceSyncTimes, type Todo } from "./lib/db";
+  import { lockTooltip } from "./lib/sources";
   import { formatDue, dueStatus, linkify } from "./lib/parse";
   import {
     DUE_LABELS,
@@ -20,9 +21,11 @@
     type ViewState,
   } from "./lib/filters";
   import { initSettings } from "./lib/settings.svelte";
+  import { isPrintKey, listKeyAction } from "./lib/keys";
   import FilterBar from "./lib/FilterBar.svelte";
   import Logo from "./lib/Logo.svelte";
   import Toast from "./lib/Toast.svelte";
+  import Lock from "./lib/Lock.svelte";
   import wordmark from "./assets/purser-wordmark.png";
 
   // The full-size view is the popup's list blown up to the whole screen, and
@@ -41,6 +44,8 @@
   let listEl = $state<HTMLElement>();
   let printedAt = $state(new Date());
   let viewOnlyToast = $state<Toast>();
+  // last successful sync per data source, for the lock tooltips
+  let syncTimes: Record<string, string> = $state({});
 
   // filters narrow the Open view only; Done always shows everything (as in the popup)
   let groups: Group[] = $derived.by(() => {
@@ -76,10 +81,11 @@
   async function load(v: View) {
     wanted = v;
     const seq = ++loadSeq;
-    const data = v === "open" ? await openTodos() : await doneTodos();
+    const [data, times] = await Promise.all([v === "open" ? openTodos() : doneTodos(), sourceSyncTimes()]);
     if (seq !== loadSeq) return; // a newer load superseded this one
     view = v;
     todos = data;
+    syncTimes = times;
     dropStaleCategory();
   }
 
@@ -176,8 +182,7 @@
   });
 
   async function onKeydown(e: KeyboardEvent) {
-    // bound explicitly: the webview's own Ctrl+P is not reliable everywhere
-    if (e.ctrlKey && e.key.toLowerCase() === "p") {
+    if (isPrintKey(e)) {
       e.preventDefault();
       print();
       return;
@@ -189,76 +194,45 @@
       filterMenu = null;
       if (e.key === "Escape") return;
     }
+    const { action, preventDefault } = listKeyAction(e.key, e.shiftKey, view);
+    if (preventDefault) e.preventDefault();
     const page = (listEl?.clientHeight ?? 400) - ROW_SCROLL;
-    switch (e.key) {
-      case "Escape":
-      case "l":
-        e.preventDefault();
+    switch (action) {
+      case "back":
         backToPopup();
         break;
-      case "ArrowDown":
-      case "j":
-        e.preventDefault();
+      case "rowDown":
         scrollList(ROW_SCROLL);
         break;
-      case "ArrowUp":
-      case "k":
-        e.preventDefault();
+      case "rowUp":
         scrollList(-ROW_SCROLL);
         break;
-      case "PageDown":
-        e.preventDefault();
+      case "pageDown":
         scrollList(page);
         break;
-      case "PageUp":
-        e.preventDefault();
+      case "pageUp":
         scrollList(-page);
         break;
-      case " ":
-        // also blocks a focused button from being space-activated
-        e.preventDefault();
-        scrollList(e.shiftKey ? -page : page);
-        break;
-      case "Home":
-        e.preventDefault();
+      case "top":
         listEl?.scrollTo({ top: 0 });
         break;
-      case "End":
-        e.preventDefault();
+      case "bottom":
         listEl?.scrollTo({ top: listEl.scrollHeight });
         break;
-      case "Tab":
-        e.preventDefault();
+      case "switchView":
         // toggle from the view being loaded, so two quick Tabs cancel out
         await switchView(wanted === "open" ? "done" : "open");
         break;
-      case "t":
-        if (view === "open") {
-          e.preventDefault();
-          catFilter = nextCategory(todos, catFilter);
-        }
+      case "cycleCategory":
+        catFilter = nextCategory(todos, catFilter);
         break;
-      case "f":
-        if (view === "open") {
-          e.preventDefault();
-          dueFilter = nextDue(dueFilter);
-        }
+      case "cycleDue":
+        dueFilter = nextDue(dueFilter);
         break;
-      // the popup's edit keys: say why nothing happens instead of ignoring them
-      case "Enter":
-      case "e":
-      case "F2":
-      case "d":
-      case "c":
-      case "n":
-      case "Delete":
-        // also keeps a previously clicked button from being re-clicked by Enter
-        e.preventDefault();
+      case "viewOnly":
         flashViewOnly();
         break;
-      case "?":
-      case "F1":
-        e.preventDefault();
+      case "help":
         openHelp();
         break;
     }
@@ -330,10 +304,22 @@
             {@const status = view === "open" ? dueStatus(todo.due_at) : null}
             <div class="todo">
               <div class="row">
-                <button class="check" tabindex="-1" title="View only — press L to edit" onclick={flashViewOnly}>
-                  {view === "done" ? "✓" : "○"}
-                </button>
-                <span class="text">{todo.text}</span>
+                {#if isReadOnly(todo)}
+                  <!-- mirrored from a data source: a lock instead of a checkbox -->
+                  <button
+                    class="check external"
+                    tabindex="-1"
+                    title={lockTooltip(todo, syncTimes[todo.source_id ?? ""], "click to open")}
+                    onclick={() => todo.url && openUrl(todo.url)}
+                  >
+                    <Lock />
+                  </button>
+                {:else}
+                  <button class="check" tabindex="-1" title="View only — press L to edit" onclick={flashViewOnly}>
+                    {view === "done" ? "✓" : "○"}
+                  </button>
+                {/if}
+                <span class="text" class:readonly={isReadOnly(todo)}>{todo.text}</span>
                 {#if todo.due_at}
                   <span class="due" class:overdue={status === "overdue"} class:soon={status === "soon"}>
                     {formatDue(todo.due_at)}
@@ -628,5 +614,12 @@
       font-size: 8pt;
       color: #555;
     }
+  }
+  /* mirrored from a data source: grayed out, as in the popup */
+  .check.external {
+    opacity: 0.7;
+  }
+  .text.readonly {
+    color: var(--text-dim);
   }
 </style>

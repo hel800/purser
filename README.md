@@ -27,10 +27,12 @@ check. Tray menu → **Check for updates…** looks right away.
 | `D` | Edit due date of the selected open todo (natural language, empty removes it) |
 | `C` | Change the category of the selected open todo (type to filter the list; `Enter` assigns the typed name, creating it if new; `Tab` / `→` completes) |
 | `Space` | Show/hide the notes of the selected todo |
+| `O` | Open the selected todo's link: a [data source](#external-data-sources) item in the browser, otherwise the first link in its notes |
 | `N` | Edit the notes of the selected open todo (`Ctrl+Enter` saves, empty removes) |
 | `T` | Cycle the category filter (all → each category → no category) |
 | `F` | Cycle the due-date filter (all → today → this week → soon/overdue → overdue → no date) |
 | `Tab` | Switch between Open and Done view |
+| `F5` | Refresh all [data sources](#external-data-sources) |
 | `Del` | Done view: delete permanently |
 | `L` | Toggle between the small popup and the full-size view |
 | `Ctrl+P` | Full-size view: print or save as PDF (the small popup points you there) |
@@ -169,6 +171,7 @@ view and filters, and shows every todo with its full text and notes. `L` or
 `Esc` shrinks it back to the small popup; like the popup, it also hides when
 you click elsewhere.
 
+- Todos from a data source show a lock; clicking it opens the item
 - View only, as the pill at the top says: nothing here changes your todos.
   Go back to the small popup to edit. Pressing an edit key (`Enter`, `E`,
   `D`, `C`, `N`, `Del`) or clicking a todo's circle briefly shows
@@ -181,10 +184,26 @@ you click elsewhere.
   text, so the printout works in black and white. The browser's own header
   and footer (date, URL) are left out, whatever the print dialog says
 
+### External data sources
+
+Purser can show items from other systems, such as Jira issues, as read-only
+todos with a gray lock. A data source is a command, configured in
+`sources.json` in the config folder, that prints the items as JSON. A Jira
+Cloud script ships with Purser. `O` opens an item in the browser, `C`
+changes its category, and `F5` refreshes all sources.
+
+Setup, the JSON output format and how to write your own source:
+[docs/data-sources.md](docs/data-sources.md).
+
 ## Data
 
 SQLite database in the app data directory
 (`%APPDATA%\com.sschaefer.purser\purser.db` on Windows).
+
+New versions may extend the database (data sources added a table and three
+columns). An older version fails to open a database that a newer one has
+extended, so going back to an older version needs a copy of `purser.db` from
+before the update.
 
 ## Autostart
 
@@ -212,19 +231,20 @@ running instance.
 npm install
 npm run tauri dev      # run with hot reload
 npm run check          # svelte-check: type-check .svelte and .ts files
-npm test               # vitest: unit tests for the parsers (src/lib/*.test.ts)
+npm test               # vitest: unit and component tests (src/**/*.test.ts)
+npm run coverage       # the same, with the coverage report and the 90% gate
 npm run tauri build    # produce NSIS installer (Windows)
 ```
 
-Requires Rust (MSVC toolchain on Windows) and Node (CI uses Node 22).
+Requires Rust (MSVC toolchain on Windows) and Node (CI uses Node 24; the tests need `node:sqlite`).
 
 Main only takes pull requests, and every pull request must pass the `CI`
 workflow before it can be merged. It runs on Windows and Linux:
 
 ```
 npm run check
-npm test
 npm run build
+npm run coverage
 cargo fmt --manifest-path src-tauri/Cargo.toml --check
 cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
 cargo build --manifest-path src-tauri/Cargo.toml --locked
@@ -235,11 +255,21 @@ Run `cargo fmt --manifest-path src-tauri/Cargo.toml` before committing; clippy
 warnings are errors in CI. The installer is only built by the `release`
 workflow (see below).
 
-**Tests.** Frontend unit tests sit next to the module they cover
+**Tests.** Frontend tests sit next to the file they cover
 (`src/lib/parse.test.ts` tests `src/lib/parse.ts`) and run with vitest:
 `npm test`, `npm run test:watch`, or one file with
 `npx vitest run src/lib/import.test.ts`. The import tests read the files in
-`samples/import`. Rust unit tests live in `src-tauri/src/tests.rs`:
+`samples/import`. Component tests are named `*.svelte.test.ts` and run in
+jsdom with Testing Library; everything else runs in plain Node. No test needs
+the Tauri backend: `src/test/ipc.ts` answers `invoke` calls and delivers
+events in memory. It also fails a test whose code calls a command or passes
+arguments that `src-tauri/src/lib.rs` doesn't declare, so a rename on one
+side only is caught. `src/test/sqlite.ts` runs the SQL plugin's queries
+against Node's built-in SQLite with the schema from `src-tauri/migrations/`.
+`npm run coverage` fails when lines, statements, functions or branches drop
+below 90%; CI runs it and shows the totals in the job summary. Keep the pure
+decisions (key mapping, completion, filters) in `src/lib/` and test them
+there, so the components stay thin. Rust unit tests live in `src-tauri/src/tests.rs`:
 `cargo test --lib --manifest-path src-tauri/Cargo.toml`, one test with
 `… -- read_settings_file`. Date tests run in `Europe/Berlin` (set in
 `vitest.config.ts`) with the clock frozen at Sun 11 Oct 2026 13:02:05 via

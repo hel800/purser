@@ -6,6 +6,7 @@
   import Logo from "./lib/Logo.svelte";
   import { initSettings, settings } from "./lib/settings.svelte";
   import { dateLanguage } from "./lib/parse";
+  import { comboFromEvent } from "./lib/shortcuts";
 
   let recording = $state<"quick_add" | "list" | null>(null);
   let error = $state<string | null>(null);
@@ -50,48 +51,6 @@
     recording = null;
     error = null;
     invoke("end_capture");
-  }
-
-  /** Combo token for a non-modifier key, or null for keys the shortcut
-   *  parser does not understand. */
-  function keyToken(code: string): string | null {
-    if (/^Key[A-Z]$/.test(code)) return code.slice(3).toLowerCase();
-    if (/^Digit\d$/.test(code)) return code.slice(5);
-    if (/^F([1-9]|1\d|2[0-4])$/.test(code)) return code.toLowerCase();
-    const named: Record<string, string> = {
-      Space: "space",
-      Enter: "enter",
-      Tab: "tab",
-      Backspace: "backspace",
-      Delete: "delete",
-      ArrowUp: "up",
-      ArrowDown: "down",
-      ArrowLeft: "left",
-      ArrowRight: "right",
-      Home: "home",
-      End: "end",
-      PageUp: "pageup",
-      PageDown: "pagedown",
-    };
-    return named[code] ?? null;
-  }
-
-  /** The pressed combo, a reason it can't be used, or neither while only
-   *  modifiers are down. */
-  function comboFromEvent(e: KeyboardEvent): { combo?: string; reason?: string } {
-    if (["Control", "Alt", "Shift", "Meta"].includes(e.key)) return {}; // wait for the main key
-    const mods = [
-      e.ctrlKey && "ctrl",
-      e.altKey && "alt",
-      e.shiftKey && "shift",
-      e.metaKey && "super",
-    ].filter(Boolean) as string[];
-    if (mods.length === 0) {
-      return { reason: "Hold down a modifier (Ctrl, Alt, Shift or Win) with a key." };
-    }
-    const token = keyToken(e.code);
-    if (!token) return { reason: "Unsupported key — try a letter, number or F-key." };
-    return { combo: [...mods, token].join("+") };
   }
 
   /** Wrap Tab between the sheet's focusable elements so focus never escapes
@@ -202,6 +161,8 @@
       <div class="row"><span class="keys"><kbd>↑</kbd> <kbd>↓</kbd> or <kbd>J</kbd> <kbd>K</kbd></span><span class="label">Navigate</span></div>
       <div class="row"><span class="keys"><kbd>Enter</kbd></span><span class="label">Mark selected as done</span></div>
       <div class="row"><span class="keys"><kbd>Tab</kbd></span><span class="label">Switch between Open and Done</span></div>
+      <div class="row"><span class="keys"><kbd>O</kbd></span><span class="label">Open link (source item, or first link in notes)</span></div>
+      <div class="row"><span class="keys"><kbd>F5</kbd></span><span class="label">Refresh data sources</span></div>
       <div class="row"><span class="keys"><kbd>E</kbd> or <kbd>F2</kbd></span><span class="label">Edit text</span></div>
       <div class="row"><span class="keys"><kbd>D</kbd></span><span class="label">Edit due date (empty removes it)</span></div>
       <div class="row"><span class="keys"><kbd>C</kbd></span><span class="label">Change category</span></div>

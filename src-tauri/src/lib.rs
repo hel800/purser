@@ -12,11 +12,22 @@ use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
 use tauri_plugin_global_shortcut::Shortcut;
 use tauri_plugin_sql::{Migration, MigrationKind};
 
+mod sources;
 #[cfg(test)]
 mod tests;
 
 const DEFAULT_QUICK_ADD_SHORTCUT: &str = "ctrl+alt+n";
 const DEFAULT_LIST_SHORTCUT: &str = "ctrl+alt+l";
+
+/// The schema, shared with the frontend tests that run the real SQL. sqlx
+/// stores a checksum of every applied migration and refuses to open a
+/// database whose shipped migration changed, so these files must never be
+/// edited, not even their whitespace (.gitattributes keeps them LF) — add a
+/// new file for every schema change.
+const MIGRATION_1_SQL: &str = include_str!("../migrations/0001_create_schema.sql");
+const MIGRATION_2_SQL: &str = include_str!("../migrations/0002_add_notes.sql");
+const MIGRATION_3_SQL: &str = include_str!("../migrations/0003_add_external_source_columns.sql");
+const MIGRATION_4_SQL: &str = include_str!("../migrations/0004_track_data_source_syncs.sql");
 
 /// Import files larger than this are rejected — a todo list is a few KB.
 const MAX_IMPORT_BYTES: u64 = 200 * 1024;
@@ -1228,26 +1239,30 @@ pub fn run() {
         Migration {
             version: 1,
             description: "create schema",
-            sql: "CREATE TABLE IF NOT EXISTS categories (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-                    color TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                  );
-                  CREATE TABLE IF NOT EXISTS todos (
-                    id INTEGER PRIMARY KEY AUTOINCREMENT,
-                    text TEXT NOT NULL,
-                    due_at TEXT,
-                    created_at TEXT NOT NULL,
-                    done_at TEXT,
-                    category_id INTEGER
-                  );",
+            sql: MIGRATION_1_SQL,
             kind: MigrationKind::Up,
         },
         Migration {
             version: 2,
             description: "add notes to todos",
-            sql: "ALTER TABLE todos ADD COLUMN notes TEXT;",
+            sql: MIGRATION_2_SQL,
+            kind: MigrationKind::Up,
+        },
+        // Todos mirrored from an external data source: `source_id` names the
+        // source (NULL for the user's own todos, which stay the only editable
+        // ones), `external_id` the item there, `url` where to open it.
+        Migration {
+            version: 3,
+            description: "add external source columns to todos",
+            sql: MIGRATION_3_SQL,
+            kind: MigrationKind::Up,
+        },
+        // when each data source last synced successfully; a source without
+        // a row has never synced, which the popup confirms once
+        Migration {
+            version: 4,
+            description: "track data source syncs",
+            sql: MIGRATION_4_SQL,
             kind: MigrationKind::Up,
         },
     ];
@@ -1290,9 +1305,12 @@ pub fn run() {
             import_finished,
             check_update,
             install_update,
-            show_app_menu
+            show_app_menu,
+            sources::list_sources,
+            sources::run_source
         ])
         .setup(|app| {
+            sources::ensure_sources_file(app.handle());
             let (settings, first_run) = load_settings(app.handle());
             if first_run {
                 // opt in to autostart once; afterwards the tray setting rules

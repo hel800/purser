@@ -3,13 +3,21 @@
   import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
-  import { openTodos, doneTodos, markDone, markOpen, deleteTodo, updateDue, updateText, updateNotes, updateCategory, updateTodoCategory, listCategories, type Todo, type Category } from "./lib/db";
-  import { dateLanguage, formatDue, dueStatus, parseDueDate, parseDueEntry, isValidCategoryName, linkify } from "./lib/parse";
+  import { openTodos, doneTodos, markDone, markOpen, deleteTodo, updateDue, updateText, updateNotes, updateCategory, updateTodoCategory, listCategories, isReadOnly, sourceSyncTimes, type Todo, type Category } from "./lib/db";
+  import { dateLanguage, formatDue, dueStatus, parseDueDate, parseDueEntry, linkify, todoLink } from "./lib/parse";
+  import {
+    buildCatMenuItems,
+    catMenuChoice,
+    catMenuKeyAction,
+    categoryGhost,
+    isNewCategoryValid,
+    isRenameValid,
+    moveCatMenuCursor,
+  } from "./lib/catmenu";
   import FilterBar from "./lib/FilterBar.svelte";
   import {
     filterTodos,
     groupByCategory,
-    matchCategories,
     nextCategory,
     nextDue,
     type CategoryFilter,
@@ -21,17 +29,25 @@
   import { slide } from "svelte/transition";
   import { initSettings, settings } from "./lib/settings.svelte";
   import { runImport, type ImportRequest } from "./lib/import";
+  import { CONFIG_ERROR_ID, lockTooltip, startSourceRefresh, type SourceRefresher } from "./lib/sources";
   import { getVersion } from "@tauri-apps/api/app";
   import {
     checkForUpdate,
     installUpdate,
     UPDATE_CHECK_INTERVAL_MS,
     UPDATE_RETRY_DELAYS_MS,
-    UPDATE_SHOW_CHECK_MIN_MS,
+    canStartInstall,
+    installPhase,
+    isInstalling,
+    shouldCheckOnShow,
     type UpdateInfo,
+    type UpdatePhase,
   } from "./lib/updater";
+  import { isPrintKey, popupKeyAction } from "./lib/keys";
   import Logo from "./lib/Logo.svelte";
   import Toast from "./lib/Toast.svelte";
+  import Lock from "./lib/Lock.svelte";
+  import Warning from "./lib/Warning.svelte";
   import wordmark from "./assets/purser-wordmark.png";
 
   type View = "open" | "done";
@@ -53,22 +69,32 @@
   let notesOpenId: number | null = $state(null);
   let notesEdit: { id: number; value: string } | null = $state(null);
 
-  // self-update banner under the header: offered → downloading → installing
-  // (the installer takes over and the app exits); "uptodate" is the brief
-  // answer to a manual check that found nothing; null = hidden
-  type UpdatePhase =
-    | "offer"
-    | "downloading"
-    | "installing"
-    | "error" // install failed; U retries
-    | "uptodate" // manual check: nothing new (brief)
-    | "checkfailed" // manual check: could not ask (brief)
-    | null;
+  // self-update banner under the header (see UpdatePhase)
   let update: UpdateInfo | null = $state(null);
   let updatePhase: UpdatePhase = $state(null);
   let updateProgress: number | null = $state(null);
   let updateError = $state("");
   let currentVersion = $state("");
+
+  // the latest failure per data source, shown until its next successful
+  // refresh or until dismissed; the source's last good items stay listed
+  let sourceErrors: Record<string, string> = $state({});
+  // one-time confirmation that a new source delivered its first items
+  let sourceConnected: { id: string; count: number } | null = $state(null);
+  // last successful sync per source, shown in the tooltip of its todos' lock
+  let syncTimes: Record<string, string> = $state({});
+  let sources: SourceRefresher | undefined;
+  let sourceConnectedTimer: ReturnType<typeof setTimeout> | undefined;
+  const SOURCE_CONNECTED_MS = 30_000;
+
+  /** Confirms a new source's first sync for a while (or until ✕). */
+  function showSourceConnected(id: string, count: number) {
+    sourceConnected = { id, count };
+    clearTimeout(sourceConnectedTimer);
+    sourceConnectedTimer = setTimeout(() => (sourceConnected = null), SOURCE_CONNECTED_MS);
+  }
+  // opening the popup refreshes sources whose last run is older than this
+  const SOURCE_REFRESH_ON_SHOW_MS = 60_000;
 
   // filter bar (Open view only): category (null = all, -1 = uncategorized)
   // and a due-date stage, both cycled by keyboard or click
@@ -100,49 +126,15 @@
   }
 
   // valid = tag-compatible charset and not a duplicate of another category
-  let catNameValid = $derived.by(() => {
-    if (!catEdit) return true;
-    const name = catEdit.name.trim();
-    if (!isValidCategoryName(name)) return false;
-    const lower = name.toLowerCase();
-    return !allCategories.some((c) => c.id !== catEdit!.id && c.name.toLowerCase() === lower);
-  });
+  let catNameValid = $derived.by(() => !catEdit || isRenameValid(catEdit.name, catEdit.id, allCategories));
 
-  interface CatMenuItem {
-    kind: "cat" | "none";
-    name?: string;
-    color?: string;
-    key: string;
-  }
+  // the pick list below the category input, live-filtered by what is typed
+  let catMenuItems = $derived(buildCatMenuItems(allCategories, catMenuValue));
 
-  // the pick list below the category input, live-filtered by what is typed;
-  // the "No category" row (removes the assignment) only shows while the input
-  // is empty, since it can't match a typed name
-  let catMenuItems = $derived.by(() => {
-    const items: CatMenuItem[] = [];
-    for (const c of matchCategories(allCategories, catMenuValue)) {
-      items.push({ kind: "cat", name: c.name, color: c.color, key: `c${c.id}` });
-    }
-    if (!catMenuValue.trim()) items.push({ kind: "none", key: "none" });
-    return items;
-  });
-
-  // a typed name (new or existing) needs text and must round-trip through #tag syntax
-  let catMenuCreateValid = $derived.by(() => {
-    const v = catMenuValue.trim();
-    return v.length > 0 && isValidCategoryName(v);
-  });
+  let catMenuCreateValid = $derived(isNewCategoryValid(catMenuValue));
 
   // grayed-out completion of a unique existing category while typing
-  let catMenuGhost = $derived.by(() => {
-    if (!catMenu || catMenuActive !== 0) return "";
-    const v = catMenuValue;
-    if (!v || !isValidCategoryName(v)) return "";
-    const lower = v.toLowerCase();
-    if (allCategories.some((c) => c.name.toLowerCase() === lower)) return ""; // already complete
-    const match = allCategories.find((c) => c.name.toLowerCase().startsWith(lower));
-    return match ? match.name.slice(v.length) : "";
-  });
+  let catMenuGhost = $derived(catMenu && catMenuActive === 0 ? categoryGhost(catMenuValue, allCategories) : "");
 
   // live preview of the due-date editor; `past` warns about a date that is
   // already over as it is typed (likely a typo) — Enter still saves it
@@ -188,7 +180,7 @@
    * or why it could not ask, for a few seconds.
    */
   async function lookForUpdate(manual = false) {
-    if (updatePhase === "downloading" || updatePhase === "installing") return;
+    if (isInstalling(updatePhase)) return;
     // automatic checks respect the setting; the tray's manual check always runs
     if (!manual && !settings.autoUpdateCheck) return;
     lastUpdateCheck = Date.now();
@@ -220,7 +212,7 @@
     try {
       await installUpdate((percent) => {
         updateProgress = percent;
-        if (percent === 100) updatePhase = "installing";
+        updatePhase = installPhase(percent);
       });
     } catch (e) {
       updatePhase = "error";
@@ -257,8 +249,9 @@
       // manual check arriving right behind this event (tray "Check for
       // updates…" on a hidden popup) counts as that check instead of a second one
       setTimeout(() => {
-        if (!updatePhase && Date.now() - lastUpdateCheck > UPDATE_SHOW_CHECK_MIN_MS) lookForUpdate();
+        if (shouldCheckOnShow(updatePhase, lastUpdateCheck, Date.now())) lookForUpdate();
       }, 1000);
+      sources?.refresh(SOURCE_REFRESH_ON_SHOW_MS);
       const state = e.payload;
       const nextView = state?.view ?? "open";
       const data = nextView === "open" ? await openTodos() : await doneTodos();
@@ -274,7 +267,24 @@
     // imports run here (this webview is always loaded); the backend shows
     // the result and then opens the list, which refreshes it
     const unlistenImport = listen<ImportRequest>("purser://import", (e) => runImport(e.payload));
+    // sources run here too, for the same reason; a hidden popup reloads on show anyway
+    sourceSyncTimes().then((times) => (syncTimes = times));
+    sources = startSourceRefresh({
+      onSynced: async (id, result) => {
+        delete sourceErrors[id];
+        if (id === CONFIG_ERROR_ID) return;
+        if (result.firstSync) showSourceConnected(id, result.count);
+        syncTimes = await sourceSyncTimes();
+        // keep an edit in progress intact; the next show reloads anyway
+        if (!editing && !notesEdit && !catMenu && !catEdit && (await win.isVisible())) await reload();
+      },
+      onError: (id, message) => {
+        sourceErrors[id] = message;
+      },
+    });
     return () => {
+      sources?.stop();
+      clearTimeout(sourceConnectedTimer);
       clearInterval(updateTimer);
       clearTimeout(upToDateTimer);
       updateRetries.forEach(clearTimeout);
@@ -287,6 +297,8 @@
   // flat index across groups follows the todos array order because
   // grouping preserves the SQL sort (category, then due date)
   let flat = $derived(groups.flatMap((g) => g.todos));
+  let selectedTodo = $derived(flat[selected] as Todo | undefined);
+  let selectedReadOnly = $derived(selectedTodo !== undefined && isReadOnly(selectedTodo));
 
   // moving the selection to another todo auto-hides an open notes panel
   $effect(() => {
@@ -301,6 +313,7 @@
   async function toggleSelected() {
     const t = flat[selected];
     if (!t || leaving) return;
+    if (blockReadOnly(t)) return;
     leaving = { id: t.id, dir: view === "open" ? "right" : "left" };
     await new Promise((r) => setTimeout(r, 460));
     if (view === "open") await markDone(t.id);
@@ -309,6 +322,25 @@
     // otherwise it briefly reappears without the slide-out class
     await reload();
     leaving = null;
+  }
+
+  let readOnlyToast = $state<Toast>();
+  let refreshToast = $state<Toast>();
+  let readOnlySource = $state("");
+
+  /** Explains why an edit key did nothing on a todo mirrored from a source.
+   *  Returns true when `todo` is such a todo, so key handlers can bail out. */
+  function blockReadOnly(todo: Todo): boolean {
+    if (!isReadOnly(todo)) return false;
+    readOnlySource = todo.source_id ?? "";
+    readOnlyToast?.flash();
+    return true;
+  }
+
+  /** O, or a click on a mirrored todo's lock: opens the todo's link, if it has one. */
+  function openLink(todo: Todo) {
+    const link = todoLink(todo);
+    if (link) openUrl(link);
   }
 
   function openAbout() {
@@ -401,7 +433,7 @@
     selected = idx;
     if (notesEdit) return;
     if (!todo.notes) {
-      if (view === "open") startNotesEdit(idx, todo);
+      if (view === "open" && !isReadOnly(todo)) startNotesEdit(idx, todo);
       return;
     }
     notesOpenId = notesOpenId === todo.id ? null : todo.id;
@@ -488,7 +520,7 @@
   }
 
   function catMenuMove(dir: 1 | -1) {
-    catMenuActive = Math.min(Math.max(catMenuActive + dir, 0), catMenuItems.length);
+    catMenuActive = moveCatMenuCursor(catMenuActive, dir, catMenuItems.length);
     // keyboard navigation moves focus so typing lands in the list (j/k nav)
     // instead of the category input
     if (catMenuActive === 0) catMenuInput?.focus();
@@ -503,66 +535,42 @@
 
   async function catMenuChoose(activeIndex: number) {
     if (!catMenu) return;
-    // row 0 is the category input — Enter assigns the typed name, creating the
-    // category if it doesn't exist yet (empty names ignored)
     if (activeIndex === 0) {
       catMenuActive = 0;
       catMenuInput?.focus();
-      if (!catMenuCreateValid) return;
-      await updateTodoCategory(catMenu.id, catMenuValue.trim());
-      closeCatMenu();
-      await reload();
-      return;
     }
-    const item = catMenuItems[activeIndex - 1];
-    if (!item) return;
-    await updateTodoCategory(catMenu.id, item.kind === "none" ? null : (item.name ?? null));
+    // row 0 is the category input — Enter assigns the typed name, creating the
+    // category if it doesn't exist yet (empty names ignored)
+    const category = catMenuChoice(activeIndex, catMenuItems, catMenuValue);
+    if (category === undefined) return;
+    await updateTodoCategory(catMenu.id, category);
     closeCatMenu();
     await reload();
   }
 
   async function onCatMenuKeydown(e: KeyboardEvent) {
     if (!catMenu) return;
-    switch (e.key) {
-      case "Escape":
+    const action = catMenuKeyAction(e.key, {
+      active: catMenuActive,
+      // arrow keys and j/k move focus to the row (see catMenuMove)
+      typing: document.activeElement === catMenuInput && catMenuCreateValid,
+      ghost: catMenuGhost,
+    });
+    if (!action) return;
+    // Esc only closes the menu; every other menu key is the menu's alone
+    if (action.type !== "close") e.preventDefault();
+    switch (action.type) {
+      case "close":
         closeCatMenu();
         break;
-      case "ArrowDown":
-        e.preventDefault();
-        catMenuMove(1);
+      case "move":
+        catMenuMove(action.dir);
         break;
-      case "ArrowUp":
-        e.preventDefault();
-        catMenuMove(-1);
+      case "choose":
+        await catMenuChoose(action.row);
         break;
-      case "j":
-      case "k":
-        // only navigate while the list is active — inside the input these
-        // must type normally
-        if (catMenuActive !== 0) {
-          e.preventDefault();
-          catMenuMove(e.key === "j" ? 1 : -1);
-        }
-        break;
-      case "Enter": {
-        e.preventDefault();
-        // a typed valid name wins over a row the mouse merely hovers, but not
-        // over one the user moved to on purpose: arrow keys and j/k give the
-        // row focus (see catMenuMove), hovering leaves the input focused
-        const typing = document.activeElement === catMenuInput && catMenuCreateValid;
-        await catMenuChoose(typing ? 0 : catMenuActive);
-        break;
-      }
-      case "Tab":
-        // accept the grayed-out completion instead of tabbing away
-        e.preventDefault();
+      case "acceptGhost":
         acceptCatMenuGhost();
-        break;
-      case "ArrowRight":
-        if (catMenuActive === 0 && catMenuGhost) {
-          e.preventDefault();
-          acceptCatMenuGhost();
-        }
         break;
     }
   }
@@ -578,7 +586,7 @@
   // full-size view instead. Capture phase, because the edit inputs stop
   // their keys from bubbling to the window.
   function blockPrint(e: KeyboardEvent) {
-    if (e.ctrlKey && e.key.toLowerCase() === "p") {
+    if (isPrintKey(e)) {
       e.preventDefault();
       e.stopPropagation();
       printToast?.flash();
@@ -602,112 +610,72 @@
       await onCatMenuKeydown(e);
       return;
     }
-    switch (e.key) {
-      case "Escape":
+    const { action, preventDefault } = popupKeyAction(e.key, {
+      view,
+      hasSelection: flat[selected] !== undefined,
+      canInstallUpdate: canStartInstall(updatePhase),
+    });
+    if (preventDefault) e.preventDefault();
+    const t = flat[selected];
+    switch (action) {
+      case "hide":
         await win.hide();
         break;
-      case "ArrowDown":
-      case "j":
-        e.preventDefault();
+      case "down":
         if (flat.length) selected = Math.min(selected + 1, flat.length - 1);
         break;
-      case "ArrowUp":
-      case "k":
-        e.preventDefault();
+      case "up":
         if (flat.length) selected = Math.max(selected - 1, 0);
         break;
-      case "Enter":
-        // a previously clicked button (tab, pen, wordmark…) may still hold
-        // focus — block its default Enter activation, only toggle the todo
-        e.preventDefault();
+      case "toggleDone":
         await toggleSelected();
         break;
-      case "d": {
-        const t = flat[selected];
-        if (t && view === "open") {
-          e.preventDefault();
-          startDueEdit(selected, t);
-        }
+      case "editDue":
+        if (t && !blockReadOnly(t)) startDueEdit(selected, t);
         break;
-      }
-      case "e":
-      case "F2": {
-        const t = flat[selected];
-        if (t && view === "open") {
-          e.preventDefault();
-          startTextEdit(selected, t);
-        }
+      case "editText":
+        if (t && !blockReadOnly(t)) startTextEdit(selected, t);
         break;
-      }
-      case "c": {
-        const t = flat[selected];
-        if (t && view === "open") {
-          e.preventDefault();
-          openCatMenu(selected, t);
-        }
+      case "editCategory":
+        if (t) openCatMenu(selected, t);
         break;
-      }
-      case "t": {
-        if (view === "open") {
-          e.preventDefault();
-          cycleCat();
-        }
+      case "editNotes":
+        if (t && !blockReadOnly(t)) startNotesEdit(selected, t);
         break;
-      }
-      case "f": {
-        if (view === "open") {
-          e.preventDefault();
-          cycleDue();
-        }
+      case "cycleCategory":
+        cycleCat();
         break;
-      }
-      case " ": {
-        // also blocks a focused button from being space-activated
-        e.preventDefault();
-        const t = flat[selected];
+      case "cycleDue":
+        cycleDue();
+        break;
+      case "toggleNotes":
         if (t?.notes) notesOpenId = notesOpenId === t.id ? null : t.id;
         break;
-      }
-      case "n": {
-        const t = flat[selected];
-        if (t && view === "open") {
-          e.preventDefault();
-          startNotesEdit(selected, t);
-        }
-        break;
-      }
-      case "Delete": {
-        const t = flat[selected];
-        if (t && view === "done") {
+      case "delete":
+        if (t) {
           await deleteTodo(t.id);
           await reload();
         }
         break;
-      }
-      case "Tab":
-        e.preventDefault();
+      case "switchView":
         await switchView(view === "open" ? "done" : "open");
         break;
-      case "l":
+      case "fullView":
         // swap to the full-size view, keeping view and filters
-        e.preventDefault();
         invoke("open_list", { state: { view, catFilter, dueFilter } satisfies ViewState });
         break;
-      case "u":
-        // install (or retry) the update the banner offers; Esc stays the
-        // window's, so the banner survives hiding the popup
-        if (updatePhase === "offer" || updatePhase === "error") {
-          e.preventDefault();
-          await startUpdate();
-        }
+      case "installUpdate":
+        await startUpdate();
         break;
-      case "?":
-        e.preventDefault();
+      case "help":
         openHelp();
         break;
-      case "F1":
-        e.preventDefault();
-        openHelp();
+      case "openLink":
+        if (t) openLink(t);
+        break;
+      case "refreshSources":
+        refreshToast?.flash();
+        await sources?.refresh();
         break;
     }
   }
@@ -771,6 +739,33 @@
     </div>
   {/if}
 
+  {#if sourceConnected}
+    <div class="update" role="status">
+      <span class="update-text">
+        Data source {sourceConnected.id} connected · {sourceConnected.count}
+        {sourceConnected.count === 1 ? "item" : "items"} added
+      </span>
+      <span class="update-keys">
+        <button class="update-x" onclick={() => (sourceConnected = null)} title="Dismiss">✕</button>
+      </span>
+    </div>
+  {/if}
+  {#each Object.entries(sourceErrors) as [id, message] (id)}
+    <div class="update error" role="status">
+      <span class="update-text" title={message}>
+        <span class="warn"><Warning /></span>
+        {#if id === CONFIG_ERROR_ID}
+          {id} is invalid · {message}
+        {:else}
+          {id} not synced · {message}
+        {/if}
+      </span>
+      <span class="update-keys">
+        <button class="update-x" onclick={() => delete sourceErrors[id]} title="Dismiss">✕</button>
+      </span>
+    </div>
+  {/each}
+
   {#if view === "open"}
     <FilterBar {todos} bind:catFilter bind:dueFilter bind:menu={filterMenu} onchange={() => (selected = 0)} />
   {/if}
@@ -820,6 +815,7 @@
         <div
           class="todo"
           class:selected={idx === selected}
+          class:readonly={isReadOnly(todo)}
           class:leaving-right={leaving?.id === todo.id && leaving.dir === "right"}
           class:leaving-left={leaving?.id === todo.id && leaving.dir === "left"}
           use:scrollIntoViewWhen={idx === selected}
@@ -829,22 +825,36 @@
           tabindex="-1"
           onkeydown={() => {}}
         >
-          <button
-            class="check"
-            class:ticked={leaving?.id === todo.id && leaving.dir === "right"}
-            title={view === "open" ? "Mark as done" : "Move back to open"}
-            onclick={(e) => {
-              e.stopPropagation();
-              selected = idx;
-              toggleSelected();
-            }}
-          >
-            {#if leaving?.id === todo.id}
-              {leaving.dir === "right" ? "✓" : "○"}
-            {:else}
-              {view === "done" ? "✓" : "○"}
-            {/if}
-          </button>
+          {#if isReadOnly(todo)}
+            <button
+              class="check external"
+              title={lockTooltip(todo, syncTimes[todo.source_id ?? ""], "open (O)")}
+              onclick={(e) => {
+                e.stopPropagation();
+                selected = idx;
+                openLink(todo);
+              }}
+            >
+              <Lock />
+            </button>
+          {:else}
+            <button
+              class="check"
+              class:ticked={leaving?.id === todo.id && leaving.dir === "right"}
+              title={view === "open" ? "Mark as done" : "Move back to open"}
+              onclick={(e) => {
+                e.stopPropagation();
+                selected = idx;
+                toggleSelected();
+              }}
+            >
+              {#if leaving?.id === todo.id}
+                {leaving.dir === "right" ? "✓" : "○"}
+              {:else}
+                {view === "done" ? "✓" : "○"}
+              {/if}
+            </button>
+          {/if}
           {#if editing?.id === todo.id && editing.field === "text"}
             <input
               class="edit text-edit"
@@ -870,7 +880,7 @@
                 </button>
               {/if}
               <span class="text" title={todo.text}>{todo.text}</span>
-              {#if view === "open"}
+              {#if view === "open" && !isReadOnly(todo)}
                 <button
                   class="pen"
                   title="Edit todo (E)"
@@ -914,7 +924,10 @@
                 {formatDue(todo.due_at)}
               </span>
             {/if}
-            {#if view === "open"}
+            {#if view === "open" && isReadOnly(todo)}
+              <!-- keeps the due date in line with the rows that have a pen -->
+              <span class="pen spacer" aria-hidden="true">✎</span>
+            {:else if view === "open"}
               <button
                 class="pen"
                 title={todo.due_at ? "Edit due date (D)" : "Add due date (D)"}
@@ -957,7 +970,7 @@
                   {:else}{part.value}{/if}
                 {/each}
               </span>
-              {#if view === "open"}
+              {#if view === "open" && !isReadOnly(todo)}
                 <button class="pen notes-pen" title="Edit notes (N)" onclick={() => startNotesEdit(idx, todo)}>
                   ✎
                 </button>
@@ -970,18 +983,22 @@
   </div>
 
   <Toast bind:this={printToast}>To print, open the full-size view with <kbd>L</kbd></Toast>
+  <Toast bind:this={readOnlyToast}>Read-only · from {readOnlySource}</Toast>
+  <Toast bind:this={refreshToast}>Refreshing data sources…</Toast>
 
   <footer>
     <span class="hints">
-      <span class="hint">
+      <!-- the same keys for every todo; on a read-only one those that don't
+           apply are dimmed, so the footer doesn't jump while moving -->
+      <span class="hint" class:off={selectedReadOnly}>
         <kbd>Enter</kbd>
         {view === "open" ? "done" : "restore"}
       </span>
       {#if view === "open"}
-        <span class="hint"><kbd>E</kbd> edit</span>
-        <span class="hint"><kbd>D</kbd> due date</span>
+        <span class="hint" class:off={selectedReadOnly}><kbd>E</kbd> edit</span>
+        <span class="hint" class:off={selectedReadOnly}><kbd>D</kbd> due date</span>
         <span class="hint"><kbd>C</kbd> category</span>
-        <span class="hint"><kbd>N</kbd> note</span>
+        <span class="hint" class:off={selectedReadOnly}><kbd>N</kbd> note</span>
       {:else}
         <span class="hint"><kbd>Del</kbd> remove</span>
       {/if}
@@ -1076,6 +1093,10 @@
   }
   .update.error {
     background: color-mix(in srgb, var(--danger) 14%, var(--bg));
+  }
+  .warn {
+    color: var(--danger);
+    margin-right: 4px;
   }
   .update-text {
     min-width: 0;
@@ -1361,6 +1382,20 @@
   .check.ticked {
     color: var(--ok);
   }
+  /* mirrored from a data source: grayed out, with a lock instead of the
+     circle, which opens the item instead of ticking it */
+  .check.external {
+    opacity: 0.7;
+  }
+  .check.external:hover {
+    opacity: 1;
+  }
+  .todo.readonly .text {
+    color: var(--text-dim);
+  }
+  footer .hint.off {
+    opacity: 0.4;
+  }
   .pen {
     background: none;
     border: none;
@@ -1377,6 +1412,9 @@
   .pen:hover {
     color: var(--accent);
     opacity: 1;
+  }
+  .todo .pen.spacer {
+    visibility: hidden;
   }
   .edit {
     background: var(--bg);

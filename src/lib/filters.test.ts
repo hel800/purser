@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
+import { freezeAt } from "../test/clock";
 import type { Category, Todo } from "./db";
 import {
   DUE_CYCLE,
@@ -28,6 +29,9 @@ function todo(id: number, patch: Partial<Todo> = {}): Todo {
     due_at: null,
     created_at: "2026-10-01T08:00:00.000Z",
     done_at: null,
+    source_id: null,
+    external_id: null,
+    url: null,
     ...patch,
   };
 }
@@ -43,11 +47,7 @@ const todos = [
   todo(4, { ...home, due_at: local(2026, 10, 20, 12) }), // next week
 ];
 
-beforeEach(() => {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(NOW);
-});
-afterEach(() => vi.useRealTimers());
+beforeEach(() => freezeAt(NOW));
 
 describe("category filter", () => {
   it("cycles all -> categories in list order (-1 = none)", () => {

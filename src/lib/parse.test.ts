@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { freezeAt } from "../test/clock";
 import { findDate } from "./dates";
 import { settings } from "./settings.svelte";
 import {
@@ -13,6 +14,7 @@ import {
   parseDueEntry,
   parseTodo,
   splitNote,
+  todoLink,
 } from "./parse";
 
 /** Sun 11 Oct 2026 13:02:05, Europe/Berlin (TZ is pinned in vitest.config.ts). */
@@ -22,17 +24,11 @@ const NOW = new Date(2026, 9, 11, 13, 2, 5);
 const local = (y: number, m: number, d: number, h = 0, mi = 0, s = 0) =>
   new Date(y, m - 1, d, h, mi, s).toISOString();
 
-function freezeAt(date: Date) {
-  vi.useFakeTimers({ toFake: ["Date"] });
-  vi.setSystemTime(date);
-}
-
 beforeEach(() => {
   freezeAt(NOW);
   // "auto" would follow the machine's language; these cases are English
   settings.dateLanguage = "en";
 });
-afterEach(() => vi.useRealTimers());
 
 describe("test environment", () => {
   it("runs in Europe/Berlin with the clock frozen", () => {
@@ -281,5 +277,22 @@ describe("issue #43 table, both languages", () => {
     expect(parsed).toMatchObject({ dueAt, duePast });
     expect(parsed.text).toBe(input.split(" ")[0]);
     expect(formatDue(parsed.dueAt)).toMatch(shown);
+  });
+});
+
+describe("todoLink", () => {
+  it("prefers a data source item's url", () => {
+    expect(todoLink({ url: "https://jira/XY-1", notes: "see https://other" })).toBe("https://jira/XY-1");
+  });
+
+  it("falls back to the first link in the notes", () => {
+    expect(todoLink({ url: null, notes: "docs: https://a.example/x and https://b.example" })).toBe(
+      "https://a.example/x"
+    );
+  });
+
+  it("is null without any link", () => {
+    expect(todoLink({ url: null, notes: "no link here" })).toBeNull();
+    expect(todoLink({ url: null, notes: null })).toBeNull();
   });
 });
