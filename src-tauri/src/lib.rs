@@ -1020,20 +1020,20 @@ fn registered_autostart_command(app: &AppHandle) -> Option<String> {
         })
 }
 
+/// Other platforms have no `Run` key to inspect.
+#[cfg(not(windows))]
+fn registered_autostart_command(_app: &AppHandle) -> Option<String> {
+    None
+}
+
 /// Whether the entry starts something other than this exe: a moved install,
 /// or a dev build that registered itself before this fix.
-#[cfg(windows)]
 fn autostart_points_elsewhere(app: &AppHandle) -> bool {
     let (Some(command), Ok(exe)) = (registered_autostart_command(app), std::env::current_exe())
     else {
         return false;
     };
     !autostart_command_runs(&command, &exe.to_string_lossy())
-}
-
-#[cfg(not(windows))]
-fn autostart_points_elsewhere(_app: &AppHandle) -> bool {
-    false
 }
 
 /// Points an enabled entry at this exe again. Debug builds never touch it:
