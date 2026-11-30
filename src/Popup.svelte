@@ -136,6 +136,21 @@
   // grayed-out completion of a unique existing category while typing
   let catMenuGhost = $derived(catMenu && catMenuActive === 0 ? categoryGhost(catMenuValue, allCategories) : "");
 
+  // Top edge of the menu when it opened. The live filter changes the list's
+  // height, and a centred card would move its top edge with it; pinned, the
+  // menu keeps its top and shrinks or grows at the bottom instead.
+  let catMenuTop = $state<number | null>(null);
+  let catMenuEl = $state<HTMLElement>();
+
+  $effect(() => {
+    if (!catMenu) {
+      if (catMenuTop !== null) catMenuTop = null;
+      return;
+    }
+    // measured after the menu rendered at its normal, centred position
+    if (catMenuTop === null && catMenuEl) catMenuTop = catMenuEl.getBoundingClientRect().top;
+  });
+
   // live preview of the due-date editor; `past` warns about a date that is
   // already over as it is typed (likely a typo) — Enter still saves it
   let editPreview = $derived.by(() => {
@@ -397,6 +412,7 @@
     catMenu = { id: todo.id };
     catMenuActive = 0;
     catMenuValue = "";
+    catMenuTop = null;
   }
 
   function closeCatMenu() {
@@ -1015,9 +1031,17 @@
 </main>
 
 {#if catMenu}
-  <div class="menu-backdrop" role="presentation" onkeydown={() => {}} onclick={closeCatMenu}>
+  <div
+    class="menu-backdrop"
+    class:pinned={catMenuTop !== null}
+    style:--menu-top={catMenuTop !== null ? `${catMenuTop}px` : null}
+    role="presentation"
+    onkeydown={() => {}}
+    onclick={closeCatMenu}
+  >
     <div
       class="menu"
+      bind:this={catMenuEl}
       role="listbox"
       tabindex="-1"
       onkeydown={() => {}}
@@ -1232,6 +1256,13 @@
     align-items: center;
     justify-content: center;
     background: rgb(0 0 0 / 0.45);
+  }
+  /* Once the menu has rendered at its centred spot, keep that top edge: the
+     live filter changes the height, and the card should shrink or grow at the
+     bottom instead of moving the text under the caret. */
+  .menu-backdrop.pinned {
+    align-items: flex-start;
+    padding-top: var(--menu-top, 0);
   }
   .menu {
     width: 240px;
