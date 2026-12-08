@@ -729,7 +729,7 @@
       {#if updatePhase === "offer"}
         <span class="update-text">Purser {update?.version} is available</span>
         <span class="update-keys">
-          <button class="update-btn" onclick={startUpdate}><kbd>U</kbd> install</button>
+          <button class="update-btn" onclick={startUpdate}><kbd>U</kbd> update</button>
           <button class="update-x" onclick={postponeUpdate} title="Later">✕</button>
         </span>
       {:else if updatePhase === "downloading"}

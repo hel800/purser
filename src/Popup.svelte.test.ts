@@ -578,6 +578,7 @@ describe("updates", () => {
     });
     await start();
     expect(banner()).toMatch(/Purser 9.9.9 is available/);
+    expect(screen.getByText("update", { exact: false })).toBeTruthy();
 
     await key("u");
     expect(banner()).toBe("Downloading Purser 9.9.9…");
@@ -603,7 +604,7 @@ describe("updates", () => {
       },
     });
     await start();
-    await fireEvent.click(screen.getByText("install", { exact: false }));
+    await fireEvent.click(screen.getByText("update", { exact: false }));
     await vi.advanceTimersByTimeAsync(0);
     expect(banner()).toMatch(/Update to 9.9.9 failed: bad signature/);
     expect(document.querySelector(".update.error")).not.toBeNull();
