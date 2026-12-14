@@ -1,11 +1,28 @@
 import { describe, expect, it } from "vitest";
-import { isPrintKey, listKeyAction, popupKeyAction, quickAddKeyAction, type PopupKeyState } from "./keys";
+import {
+  isPrintKey,
+  isSettingsKey,
+  listKeyAction,
+  popupKeyAction,
+  quickAddKeyAction,
+  type PopupKeyState,
+} from "./keys";
 
 describe("isPrintKey", () => {
   it("is Ctrl+P in either case", () => {
     expect(isPrintKey({ ctrlKey: true, key: "p" })).toBe(true);
     expect(isPrintKey({ ctrlKey: true, key: "P" })).toBe(true);
     expect(isPrintKey({ ctrlKey: false, key: "p" })).toBe(false);
+  });
+});
+
+describe("isSettingsKey", () => {
+  it("is Ctrl+, only", () => {
+    expect(isSettingsKey({ ctrlKey: true, altKey: false, key: "," })).toBe(true);
+    expect(isSettingsKey({ ctrlKey: false, altKey: false, key: "," })).toBe(false);
+    // AltGr arrives as Ctrl+Alt on Windows
+    expect(isSettingsKey({ ctrlKey: true, altKey: true, key: "," })).toBe(false);
+    expect(isSettingsKey({ ctrlKey: true, altKey: false, key: "." })).toBe(false);
   });
 });
 
