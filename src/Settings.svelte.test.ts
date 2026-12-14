@@ -66,6 +66,31 @@ describe("Settings", () => {
     ]);
   });
 
+  it("shows a refused change and puts the box back", async () => {
+    await renderSettings({
+      change_settings: () => {
+        throw "settings.json is read-only";
+      },
+    });
+    await fireEvent.click(checkbox("24-hour clock"));
+    expect(await screen.findByText("settings.json is read-only")).toBeTruthy();
+    expect(checkbox("24-hour clock").checked).toBe(true);
+    await fireEvent.click(checkbox("Deutsch"));
+    await waitFor(() => expect(checkbox("English").checked).toBe(true));
+    expect(checkbox("Deutsch").checked).toBe(false);
+    // gone the next time the window is shown
+    await emit("purser://dialog-shown");
+    await waitFor(() => expect(screen.queryByText("settings.json is read-only")).toBeNull());
+  });
+
+  it("takes today again when shown, for the example", async () => {
+    await renderSettings();
+    expect(screen.getByText("Fri 16 Oct 17:00")).toBeTruthy();
+    freezeAt(new Date(2026, 9, 17, 8, 0));
+    await emit("purser://dialog-shown");
+    expect(await screen.findByText("Sat 17 Oct 17:00")).toBeTruthy();
+  });
+
   it("follows settings changed elsewhere", async () => {
     await renderSettings();
     expect(screen.getByText("Fri 16 Oct 17:00")).toBeTruthy();

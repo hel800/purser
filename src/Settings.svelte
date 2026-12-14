@@ -31,11 +31,14 @@
   let syncTimes = $state<Record<string, string>>({});
   let recording = $state<"quick_add" | "list" | null>(null);
   let editor = $state<ShortcutEditor>();
+  let changeError = $state<string | null>(null);
+  /** Taken again each time the window is shown, so the example stays today. */
+  let today = $state(new Date());
 
   /** Today at 17:00, as a due date shows it with the current settings (it
    *  follows them: formatDue reads the clock and language setting). */
   const example = $derived.by(() => {
-    const at = new Date();
+    const at = new Date(today);
     at.setHours(17, 0, 0, 0);
     return formatDue(at.toISOString());
   });
@@ -53,6 +56,8 @@
   });
 
   async function reload() {
+    today = new Date();
+    changeError = null;
     try {
       autostart = await invoke<Autostart>("get_autostart");
     } catch {
@@ -84,9 +89,26 @@
     input.checked = autostart.enabled;
   }
 
-  function change(patch: Partial<Pick<AppSettings, "hour24" | "autoUpdateCheck" | "dateLanguage">>) {
+  type Changeable = Pick<AppSettings, "hour24" | "autoUpdateCheck" | "dateLanguage">;
+
+  async function change(patch: Partial<Changeable>) {
     // the backend saves and sends purser://settings-changed to every window
-    invoke("change_settings", { change: patch });
+    try {
+      await invoke("change_settings", { change: patch });
+      changeError = null;
+    } catch (e) {
+      changeError = String(e);
+      showStoredSettings();
+    }
+  }
+
+  /** Puts the boxes back to the stored settings after a refused change. Set
+   *  directly: the unchanged state would not re-render the flipped control. */
+  function showStoredSettings() {
+    for (const input of document.querySelectorAll<HTMLInputElement>("input[data-setting]")) {
+      const key = input.dataset.setting as keyof Changeable;
+      input.checked = input.type === "radio" ? settings[key] === input.value : settings[key] === true;
+    }
   }
 
   /** The popup runs the sources (it is always loaded); it refreshes them now. */
@@ -135,6 +157,7 @@
       <label class="option">
         <input
           type="checkbox"
+          data-setting="hour24"
           checked={settings.hour24}
           onchange={(e) => change({ hour24: e.currentTarget.checked })}
         />
@@ -143,6 +166,7 @@
       <label class="option">
         <input
           type="checkbox"
+          data-setting="autoUpdateCheck"
           checked={settings.autoUpdateCheck}
           onchange={(e) => change({ autoUpdateCheck: e.currentTarget.checked })}
         />
@@ -158,6 +182,7 @@
             type="radio"
             name="date-language"
             value={language.value}
+            data-setting="dateLanguage"
             checked={settings.dateLanguage === language.value}
             onchange={() => change({ dateLanguage: language.value })}
           />
@@ -165,6 +190,7 @@
         </label>
       {/each}
       <p class="note">Due dates are typed and shown in this language, e.g. <span class="example">{example}</span></p>
+      {#if changeError}<p class="error">{changeError}</p>{/if}
     </section>
 
     <section>

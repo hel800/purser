@@ -286,7 +286,7 @@ fn any_registered_autostart_command_with_another_exe_counts() {
     ));
 }
 
-// apply_settings_change
+// SettingsChange
 
 #[test]
 fn applies_only_the_settings_a_change_names() {
@@ -295,7 +295,8 @@ fn applies_only_the_settings_a_change_names() {
         hour24: Some(false),
         ..Default::default()
     };
-    apply_settings_change(&mut settings, change).unwrap();
+    assert!(change.validate().is_ok());
+    apply_settings_change(&mut settings, change);
     assert!(!settings.hour24);
     assert!(settings.auto_update_check);
     assert_eq!(settings.date_language, "auto");
@@ -305,21 +306,19 @@ fn applies_only_the_settings_a_change_names() {
         date_language: Some("de".into()),
         ..Default::default()
     };
-    apply_settings_change(&mut settings, change).unwrap();
+    assert!(change.validate().is_ok());
+    apply_settings_change(&mut settings, change);
     assert!(!settings.hour24);
     assert!(!settings.auto_update_check);
     assert_eq!(settings.date_language, "de");
 }
 
 #[test]
-fn rejects_an_unknown_date_language_without_changing_anything() {
-    let mut settings = Settings::default();
+fn rejects_an_unknown_date_language() {
     let change = SettingsChange {
         hour24: Some(false),
         date_language: Some("fr".into()),
         ..Default::default()
     };
-    assert!(apply_settings_change(&mut settings, change).is_err());
-    assert!(settings.hour24);
-    assert_eq!(settings.date_language, "auto");
+    assert!(change.validate().is_err());
 }

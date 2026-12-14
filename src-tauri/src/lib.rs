@@ -275,13 +275,20 @@ struct SettingsChange {
     date_language: Option<String>,
 }
 
-/// Applies `change` to `settings`, or leaves them alone if a value is invalid.
-fn apply_settings_change(settings: &mut Settings, change: SettingsChange) -> Result<(), String> {
-    if let Some(language) = &change.date_language {
-        if !DATE_LANGUAGES.contains(&language.as_str()) {
-            return Err(format!("Unknown date language \"{language}\"."));
+impl SettingsChange {
+    /// Err for a value the settings cannot take.
+    fn validate(&self) -> Result<(), String> {
+        match &self.date_language {
+            Some(language) if !DATE_LANGUAGES.contains(&language.as_str()) => {
+                Err(format!("Unknown date language \"{language}\"."))
+            }
+            _ => Ok(()),
         }
     }
+}
+
+/// Applies a validated `change` to `settings`.
+fn apply_settings_change(settings: &mut Settings, change: SettingsChange) {
     if let Some(hour24) = change.hour24 {
         settings.hour24 = hour24;
     }
@@ -291,15 +298,14 @@ fn apply_settings_change(settings: &mut Settings, change: SettingsChange) -> Res
     if let Some(language) = change.date_language {
         settings.date_language = language;
     }
-    Ok(())
 }
 
 #[tauri::command]
 fn change_settings(app: AppHandle, change: SettingsChange) -> Result<(), String> {
-    // validated on a copy, so an invalid change neither saves nor notifies
-    let mut changed = app.state::<Mutex<Settings>>().lock().unwrap().clone();
-    apply_settings_change(&mut changed, change)?;
-    update_settings(&app, |s| *s = changed);
+    // validated first, so an invalid change neither saves nor notifies; then
+    // applied under the lock, so a change made meanwhile is not overwritten
+    change.validate()?;
+    update_settings(&app, |s| apply_settings_change(s, change));
     Ok(())
 }
 
