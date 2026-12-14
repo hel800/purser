@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
 use tauri::{
-    menu::{CheckMenuItem, IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu},
+    menu::{IsMenuItem, Menu, MenuEvent, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow, WindowEvent,
 };
@@ -115,19 +115,16 @@ impl From<&Settings> for SettingsDto {
     }
 }
 
-/// The app menu's entries whose text or check mark follows the settings.
+/// The app menu's entries whose text follows the settings: the two global
+/// shortcuts, shown as accelerator text.
 #[derive(Clone)]
 struct AppMenuItems {
     add: MenuItem<tauri::Wry>,
     list: MenuItem<tauri::Wry>,
-    autostart: CheckMenuItem<tauri::Wry>,
-    hour24: CheckMenuItem<tauri::Wry>,
-    auto_update: CheckMenuItem<tauri::Wry>,
-    date_languages: Vec<(&'static str, CheckMenuItem<tauri::Wry>)>,
 }
 
-/// The tray menu's `AppMenuItems`, so their accelerator text and check marks
-/// can be refreshed when a setting changes, from the tray or a logo menu.
+/// The tray menu's `AppMenuItems`, so their accelerator text can be
+/// refreshed when a shortcut changes.
 struct TrayItems(Mutex<Option<AppMenuItems>>);
 
 /// True while a logo menu (`show_app_menu`) is open over a window. The window
@@ -143,10 +140,14 @@ struct SheetOwner(Mutex<Option<String>>);
 /// behavior as the keyboard-shortcut sheet (`SheetOwner`).
 struct AboutOwner(Mutex<Option<String>>);
 
-/// True while the help sheet is recording a combo. A combo owned by another
-/// application triggers that app and steals focus — in that case the sheet
-/// must stay open (the frontend stops the recording and explains) instead
-/// of silently disappearing.
+/// Label of the window that opened Settings, if it is open: the same modal
+/// behavior as About.
+struct SettingsOwner(Mutex<Option<String>>);
+
+/// True while the help sheet or Settings is recording a combo. A combo owned
+/// by another application triggers that app and steals focus — in that case
+/// the window must stay open (the frontend stops the recording and explains)
+/// instead of silently disappearing.
 struct Capturing(AtomicBool);
 
 /// True while the full-size view's print dialog is open. The dialog takes
@@ -200,9 +201,10 @@ fn read_settings_file(path: &std::path::Path) -> (Settings, bool) {
     match std::fs::read_to_string(path) {
         Ok(raw) => match serde_json::from_str::<Settings>(&raw) {
             Ok(mut settings) => {
-                // A hand-edited value like "fr" would leave no tray item
-                // ticked while the frontend falls back to Automatic.
-                if !["auto", "en", "de"].contains(&settings.date_language.as_str()) {
+                // A hand-edited value like "fr" would leave no option
+                // selected in Settings while the frontend falls back to
+                // Automatic.
+                if !DATE_LANGUAGES.contains(&settings.date_language.as_str()) {
                     settings.date_language = "auto".into();
                 }
                 (settings, false)
@@ -242,12 +244,100 @@ fn get_settings(state: tauri::State<'_, Mutex<Settings>>) -> SettingsDto {
 
 #[tauri::command]
 fn open_about(window: WebviewWindow, app: AppHandle) {
-    show_about(&app, Some(window.label().to_string()));
+    show_dialog(&app, "about", Some(window.label().to_string()));
 }
 
 #[tauri::command]
 fn close_about(app: AppHandle) {
-    close_about_inner(&app);
+    close_dialog(&app, "about");
+}
+
+/// `Ctrl+,` in the popup, quick-add or full-size view.
+#[tauri::command]
+fn open_settings(window: WebviewWindow, app: AppHandle) {
+    show_dialog(&app, "settings", Some(window.label().to_string()));
+}
+
+#[tauri::command]
+fn close_settings(app: AppHandle) {
+    close_dialog(&app, "settings");
+}
+
+/// The values `date_language` may take.
+const DATE_LANGUAGES: [&str; 3] = ["auto", "en", "de"];
+
+/// What the Settings window changes: each field only when present.
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct SettingsChange {
+    hour24: Option<bool>,
+    auto_update_check: Option<bool>,
+    date_language: Option<String>,
+}
+
+/// Applies `change` to `settings`, or leaves them alone if a value is invalid.
+fn apply_settings_change(settings: &mut Settings, change: SettingsChange) -> Result<(), String> {
+    if let Some(language) = &change.date_language {
+        if !DATE_LANGUAGES.contains(&language.as_str()) {
+            return Err(format!("Unknown date language \"{language}\"."));
+        }
+    }
+    if let Some(hour24) = change.hour24 {
+        settings.hour24 = hour24;
+    }
+    if let Some(check) = change.auto_update_check {
+        settings.auto_update_check = check;
+    }
+    if let Some(language) = change.date_language {
+        settings.date_language = language;
+    }
+    Ok(())
+}
+
+#[tauri::command]
+fn change_settings(app: AppHandle, change: SettingsChange) -> Result<(), String> {
+    // validated on a copy, so an invalid change neither saves nor notifies
+    let mut changed = app.state::<Mutex<Settings>>().lock().unwrap().clone();
+    apply_settings_change(&mut changed, change)?;
+    update_settings(&app, |s| *s = changed);
+    Ok(())
+}
+
+/// Start with Windows as the Settings window shows it. It is not part of
+/// `Settings`: the registry entry is the state.
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AutostartDto {
+    enabled: bool,
+    /// false in debug builds (see `autostart_editable`)
+    editable: bool,
+}
+
+fn autostart_state(app: &AppHandle) -> AutostartDto {
+    AutostartDto {
+        enabled: app.autolaunch().is_enabled().unwrap_or(false),
+        editable: autostart_editable(),
+    }
+}
+
+#[tauri::command]
+fn get_autostart(app: AppHandle) -> AutostartDto {
+    autostart_state(&app)
+}
+
+/// Switches Start with Windows and returns the actual state, also when
+/// switching failed. Debug builds never register their exe: it would come up
+/// without its Vite dev server after login.
+#[tauri::command]
+fn set_autostart(app: AppHandle, enabled: bool) -> AutostartDto {
+    if autostart_editable() {
+        let _ = if enabled {
+            app.autolaunch().enable()
+        } else {
+            app.autolaunch().disable()
+        };
+    }
+    autostart_state(&app)
 }
 
 /// The keyboard-shortcut sheet is a small always-on-top window like About,
@@ -873,60 +963,78 @@ fn check_for_updates(app: &AppHandle) {
     }
 }
 
-/// About behaves like the keyboard-shortcut sheet (see `show_help`): the
-/// window that opened it stays visible underneath and regains focus when
-/// About is closed (see `close_about_inner` and `dismiss_about`).
-fn show_about(app: &AppHandle, owner: Option<String>) {
-    if let Some(win) = app.get_webview_window("about") {
-        // set before taking focus, so the owner's focus-loss handler keeps it
-        *app.state::<AboutOwner>().0.lock().unwrap() = owner;
-        let _ = win.center();
-        let _ = win.show();
-        let _ = win.set_focus();
+/// The owner slot of a dialog window: the label of the window that opened
+/// About or Settings, while it is open. None for any other window.
+fn dialog_owner<'a>(app: &'a AppHandle, label: &str) -> Option<&'a Mutex<Option<String>>> {
+    match label {
+        "about" => Some(&app.state::<AboutOwner>().inner().0),
+        "settings" => Some(&app.state::<SettingsOwner>().inner().0),
+        _ => None,
     }
 }
 
-fn about_is_open(app: &AppHandle) -> bool {
-    app.state::<AboutOwner>().0.lock().unwrap().is_some()
+/// About and Settings behave like the keyboard-shortcut sheet (see
+/// `show_help`): the window that opened them stays visible underneath and
+/// regains focus when they close (see `close_dialog` and `dismiss_dialog`).
+fn show_dialog(app: &AppHandle, label: &str, owner: Option<String>) {
+    let (Some(slot), Some(win)) = (dialog_owner(app, label), app.get_webview_window(label)) else {
+        return;
+    };
+    // set before taking focus, so the owner's focus-loss handler keeps it
+    *slot.lock().unwrap() = owner;
+    let _ = win.center();
+    let _ = win.show();
+    let _ = win.set_focus();
+    // the window is hidden, never destroyed: let it reload what may have
+    // changed meanwhile (Start with Windows, the data sources)
+    let _ = app.emit_to(label, "purser://dialog-shown", ());
 }
 
-/// Hides About and releases its owner, returning the owner's window.
-fn hide_about(app: &AppHandle) -> Option<WebviewWindow> {
-    let owner = app.state::<AboutOwner>().0.lock().unwrap().take();
-    if let Some(win) = app.get_webview_window("about") {
+fn dialog_is_open(app: &AppHandle, label: &str) -> bool {
+    dialog_owner(app, label).is_some_and(|slot| slot.lock().unwrap().is_some())
+}
+
+/// Whether the keyboard-shortcut sheet, About or Settings is open, so the
+/// window under it must stay.
+fn any_dialog_open(app: &AppHandle) -> bool {
+    help_is_open(app) || dialog_is_open(app, "about") || dialog_is_open(app, "settings")
+}
+
+/// Hides a dialog and releases its owner, returning the owner's window.
+fn hide_dialog(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
+    let owner = dialog_owner(app, label)?.lock().unwrap().take();
+    if let Some(win) = app.get_webview_window(label) {
         let _ = win.hide();
     }
-    owner.and_then(|label| app.get_webview_window(&label))
+    owner.and_then(|owner| app.get_webview_window(&owner))
 }
 
-/// About closed with ✕, Esc or Alt+F4: the owner gets its focus back.
-fn close_about_inner(app: &AppHandle) {
-    if let Some(owner_win) = hide_about(app) {
+/// A dialog closed with ✕, Esc or Alt+F4: the owner gets its focus back.
+fn close_dialog(app: &AppHandle, label: &str) {
+    if let Some(owner_win) = hide_dialog(app, label) {
         if owner_win.is_visible().unwrap_or(false) {
             let _ = owner_win.set_focus();
         }
     }
 }
 
-/// How long `dismiss_about` waits for the owner to receive the focus.
+/// How long `dismiss_dialog` waits for the owner to receive the focus.
 const OWNER_FOCUS_DELAY: std::time::Duration = std::time::Duration::from_millis(150);
 
-/// About lost focus, e.g. to a click into another app. Taking the focus back
-/// for the owner would steal it from that app (or, if Windows refuses, leave
-/// the owner visible but unfocused, so it would never hide). Instead the
-/// owner hides too, as it would have on its own focus loss — unless the
+/// A dialog lost focus, e.g. to a click into another app. Taking the focus
+/// back for the owner would steal it from that app (or, if Windows refuses,
+/// leave the owner visible but unfocused, so it would never hide). Instead
+/// the owner hides too, as it would have on its own focus loss — unless the
 /// click went to the owner itself. Windows hands that focus over only after
-/// About lost it, hence the short wait before checking.
-fn dismiss_about(app: &AppHandle) {
-    let Some(owner_win) = hide_about(app) else {
+/// the dialog lost it, hence the short wait before checking.
+fn dismiss_dialog(app: &AppHandle, label: &str) {
+    let Some(owner_win) = hide_dialog(app, label) else {
         return;
     };
     let handle = app.clone();
     std::thread::spawn(move || {
         std::thread::sleep(OWNER_FOCUS_DELAY);
-        let still_needed = owner_win.is_focused().unwrap_or(false)
-            || help_is_open(&handle)
-            || about_is_open(&handle);
+        let still_needed = owner_win.is_focused().unwrap_or(false) || any_dialog_open(&handle);
         if !still_needed {
             let _ = owner_win.hide();
         }
@@ -973,14 +1081,6 @@ fn tray_shortcut_labels(settings: &Settings) -> (String, String) {
 /// shows "localhost refused to connect" (issue #80).
 fn autostart_editable() -> bool {
     !cfg!(debug_assertions)
-}
-
-fn autostart_label() -> &'static str {
-    if autostart_editable() {
-        "Start with Windows"
-    } else {
-        "Start with Windows (release builds only)"
-    }
 }
 
 /// The executable a `Run` command starts. The autostart plugin writes
@@ -1060,8 +1160,7 @@ fn repair_autostart(app: &AppHandle) {
     }
 }
 
-/// Sets the tray menu's shortcut texts and check marks from the settings and
-/// the autostart state.
+/// Sets the tray menu's shortcut texts from the settings.
 fn refresh_tray_items(app: &AppHandle) {
     let settings = app.state::<Mutex<Settings>>().lock().unwrap().clone();
     // a clone, so the lock is released before the setters below: they wait
@@ -1072,22 +1171,14 @@ fn refresh_tray_items(app: &AppHandle) {
     let (add_text, list_text) = tray_shortcut_labels(&settings);
     let _ = items.add.set_text(add_text);
     let _ = items.list.set_text(list_text);
-    let _ = items
-        .autostart
-        .set_checked(app.autolaunch().is_enabled().unwrap_or(false));
-    let _ = items.hour24.set_checked(settings.hour24);
-    let _ = items.auto_update.set_checked(settings.auto_update_check);
-    for (language, item) in &items.date_languages {
-        let _ = item.set_checked(settings.date_language == *language);
-    }
 }
 
 /// The app menu, shown by the tray icon (`opener` None) and by the logo of the
 /// popup, quick-add and full-size view (`opener` is that window's label). A
-/// logo menu leaves out the entry for its own window, and its "Keyboard
-/// shortcuts" and "About Purser" carry the opener in their id
+/// logo menu leaves out the entry for its own window, and its "Settings…",
+/// "Keyboard shortcuts" and "About Purser" carry the opener in their id
 /// ("about:popup"), so the opener stays underneath like with its own buttons.
-/// Texts and check marks follow the current settings.
+/// The shortcut texts follow the current settings.
 fn build_app_menu(
     app: &AppHandle,
     opener: Option<&str>,
@@ -1104,52 +1195,13 @@ fn build_app_menu(
     };
     let settings = app.state::<Mutex<Settings>>().lock().unwrap().clone();
     let item = |id: &str, text: &str| MenuItem::with_id(app, id, text, true, None::<&str>);
-    let check = |id: &str, text: &str, checked: bool| {
-        CheckMenuItem::with_id(app, id, text, true, checked, None::<&str>)
-    };
 
     let (add_text, list_text) = tray_shortcut_labels(&settings);
     let add = item("add", &add_text)?;
     let list = item("list", &list_text)?;
-    let autostart = CheckMenuItem::with_id(
-        app,
-        "autostart",
-        autostart_label(),
-        autostart_editable(),
-        app.autolaunch().is_enabled().unwrap_or(false),
-        None::<&str>,
-    )?;
-    let hour24 = check("hour24", "24-hour clock", settings.hour24)?;
-    let auto_update = check(
-        "auto_update",
-        "Check for updates automatically",
-        settings.auto_update_check,
-    )?;
-    // three check items that behave like radio buttons
-    let mut date_languages = Vec::new();
-    for (language, label) in [
-        ("auto", "Automatic (Windows language)"),
-        ("en", "English"),
-        ("de", "Deutsch"),
-    ] {
-        let id = format!("date_language_{language}");
-        let checked = settings.date_language == language;
-        date_languages.push((language, check(&id, label, checked)?));
-    }
-    let date_language_refs: Vec<&dyn IsMenuItem<tauri::Wry>> = date_languages
-        .iter()
-        .map(|(_, item)| item as &dyn IsMenuItem<tauri::Wry>)
-        .collect();
-    let date_language_menu = Submenu::with_items(app, "Date input", true, &date_language_refs)?;
-    let settings_menu = Submenu::with_items(
-        app,
-        "Settings",
-        true,
-        &[&autostart, &hour24, &auto_update, &date_language_menu],
-    )?;
-
     let full_list = item("fulllist", "Show full list")?;
     let import = item("import", "Import todos…")?;
+    let settings_item = item(&owned_id("settings"), "Settings…")?;
     let separator = PredefinedMenuItem::separator(app)?;
     let help = item(&owned_id("help"), "Keyboard shortcuts")?;
     let about = item(&owned_id("about"), "About Purser")?;
@@ -1160,7 +1212,7 @@ fn build_app_menu(
         ("list", &list),
         ("fulllist", &full_list),
         ("import", &import),
-        ("settings", &settings_menu),
+        ("settings", &settings_item),
         ("separator", &separator),
         ("help", &help),
         ("about", &about),
@@ -1174,62 +1226,35 @@ fn build_app_menu(
         .collect();
     let menu = Menu::with_items(app, &kept)?;
 
-    let items = AppMenuItems {
-        add,
-        list,
-        autostart,
-        hour24,
-        auto_update,
-        date_languages,
-    };
-    Ok((menu, items))
+    Ok((menu, AppMenuItems { add, list }))
 }
 
-/// Clicks in the tray menu and in every logo menu land here. Only the menu
-/// that was clicked flipped its check item, so a setting is toggled from its
-/// stored value, and `refresh_tray_items` then brings the tray's marks in line.
+/// Clicks in the tray menu and in every logo menu land here.
 fn on_app_menu_event(app: &AppHandle, event: MenuEvent) {
     match event.id.as_ref() {
         "add" => toggle_quick_add(app),
         "list" => toggle_popup(app),
         "fulllist" => show_list(app, serde_json::Value::Null),
         "import" => start_import(app),
-        "autostart" => {
-            // the item is disabled in debug builds (see `autostart_editable`);
-            // never register the dev exe, which would come up without its
-            // Vite dev server after login
-            if autostart_editable() {
-                let enable = !app.autolaunch().is_enabled().unwrap_or(false);
-                let _ = if enable {
-                    app.autolaunch().enable()
-                } else {
-                    app.autolaunch().disable()
-                };
-                // shows the actual state, also when switching it failed
-                refresh_tray_items(app);
-            }
-        }
-        "hour24" => update_settings(app, |s| s.hour24 = !s.hour24),
-        "auto_update" => update_settings(app, |s| s.auto_update_check = !s.auto_update_check),
-        id if id.starts_with("date_language_") => {
-            let chosen = id["date_language_".len()..].to_string();
-            update_settings(app, |s| s.date_language = chosen);
-        }
+        "update" => check_for_updates(app),
         "quit" => app.exit(0),
         "help" => show_help(app, None),
-        "about" => show_about(app, None),
+        dialog @ ("about" | "settings") => show_dialog(app, dialog, None),
         // from a logo menu, with the window it was opened from
-        id if id.starts_with("help:") => show_help(app, Some(id["help:".len()..].into())),
-        id if id.starts_with("about:") => show_about(app, Some(id["about:".len()..].into())),
-        "update" => check_for_updates(app),
-        _ => {}
+        id => match id.split_once(':') {
+            Some(("help", owner)) => show_help(app, Some(owner.into())),
+            Some((dialog @ ("about" | "settings"), owner)) => {
+                show_dialog(app, dialog, Some(owner.into()))
+            }
+            _ => {}
+        },
     }
 }
 
 /// A left or right click on the logo: the app menu at the cursor, without
 /// the entry for the calling window. Built anew each time, so it is always
 /// current; its clicks reach `on_app_menu_event` like the tray's. Not
-/// offered by the keyboard-shortcut sheet and About.
+/// offered by the keyboard-shortcut sheet, About and Settings.
 #[tauri::command]
 fn show_app_menu(window: WebviewWindow) -> Result<(), String> {
     if !matches!(window.label(), "popup" | "quickadd" | "list") {
@@ -1392,6 +1417,11 @@ pub fn run() {
             end_capture,
             open_about,
             close_about,
+            open_settings,
+            close_settings,
+            change_settings,
+            get_autostart,
+            set_autostart,
             open_help,
             open_list,
             list_state,
@@ -1407,13 +1437,14 @@ pub fn run() {
             install_update,
             show_app_menu,
             sources::list_sources,
+            sources::reveal_sources_file,
             sources::run_source
         ])
         .setup(|app| {
             sources::ensure_sources_file(app.handle());
             let (settings, first_run) = load_settings(app.handle());
             if first_run {
-                // opt in to autostart once; afterwards the tray setting rules
+                // opt in to autostart once; afterwards the Settings choice rules
                 #[cfg(not(debug_assertions))]
                 let _ = app.autolaunch().enable();
                 save_settings(app.handle(), &settings);
@@ -1424,6 +1455,7 @@ pub fn run() {
             app.manage(Mutex::new(settings));
             app.manage(SheetOwner(Mutex::new(None)));
             app.manage(AboutOwner(Mutex::new(None)));
+            app.manage(SettingsOwner(Mutex::new(None)));
             app.manage(Capturing(AtomicBool::new(false)));
             app.manage(Printing(AtomicBool::new(false)));
             app.manage(ListState(Mutex::new(serde_json::Value::Null)));
@@ -1498,7 +1530,7 @@ pub fn run() {
                 };
 
                 let (menu, items) = build_app_menu(app.handle(), None)?;
-                // kept so the accelerator texts and check marks can be refreshed
+                // kept so the shortcut texts can be refreshed
                 *app.state::<TrayItems>().0.lock().unwrap() = Some(items);
 
                 TrayIconBuilder::with_id("main")
@@ -1535,10 +1567,10 @@ pub fn run() {
             // the app lives in the tray: closing or losing focus just hides
             WindowEvent::CloseRequested { api, .. } => {
                 api.prevent_close();
-                // the two sheets also release their owner (Alt+F4)
+                // the sheet and the dialogs also release their owner (Alt+F4)
                 match window.label() {
                     "help" => close_help_inner(window.app_handle()),
-                    "about" => close_about_inner(window.app_handle()),
+                    dialog @ ("about" | "settings") => close_dialog(window.app_handle(), dialog),
                     _ => {
                         let _ = window.hide();
                     }
@@ -1575,13 +1607,20 @@ pub fn run() {
                     // the keyboard-shortcut sheet opened from About stays on
                     // top of it; any other focus loss closes About
                     if !help_is_open(app) {
-                        dismiss_about(app);
+                        dismiss_dialog(app, "about");
                     }
-                } else if !help_is_open(app) && !about_is_open(app) {
+                } else if window.label() == "settings" {
+                    // recording a shortcut: as with the help sheet, a combo
+                    // owned by another app steals the focus, and the frontend
+                    // explains; any other focus loss closes Settings
+                    if !app.state::<Capturing>().0.load(Ordering::Relaxed) {
+                        dismiss_dialog(app, "settings");
+                    }
+                } else if !any_dialog_open(app) {
                     let _ = window.hide();
                 }
-                // else: the keyboard-shortcut sheet or About is on top — keep
-                // the caller open underneath so it reads like a modal
+                // else: the keyboard-shortcut sheet, About or Settings is on
+                // top — keep the caller open underneath so it reads like a modal
             }
             _ => {}
         })

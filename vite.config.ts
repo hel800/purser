@@ -27,6 +27,7 @@ export default defineConfig({
         about: resolve(root, "about.html"),
         help: resolve(root, "help.html"),
         list: resolve(root, "list.html"),
+        settings: resolve(root, "settings.html"),
       },
     },
   },

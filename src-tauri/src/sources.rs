@@ -268,6 +268,18 @@ pub async fn run_source(app: AppHandle, id: String) -> Result<String, String> {
         .map_err(|e| e.to_string())?
 }
 
+/// Settings → "Show sources.json": the file, selected in Explorer. Created
+/// first if it was deleted meanwhile.
+#[tauri::command]
+pub fn reveal_sources_file(app: AppHandle) -> Result<(), String> {
+    use tauri_plugin_opener::OpenerExt;
+    ensure_sources_file(&app);
+    let path = sources_path(&app)?;
+    app.opener()
+        .reveal_item_in_dir(path)
+        .map_err(|e| e.to_string())
+}
+
 /// Creates `sources.json` with an empty list on first start, so it's there
 /// to fill in (see docs/data-sources.md). An existing file is never touched.
 pub fn ensure_sources_file(app: &AppHandle) {

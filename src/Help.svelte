@@ -1,106 +1,31 @@
 <script lang="ts">
   import { onMount } from "svelte";
   import { invoke } from "@tauri-apps/api/core";
-  import { listen, type UnlistenFn } from "@tauri-apps/api/event";
-  import { getCurrentWindow } from "@tauri-apps/api/window";
   import Logo from "./lib/Logo.svelte";
-  import { initSettings, settings } from "./lib/settings.svelte";
+  import ShortcutEditor from "./lib/ShortcutEditor.svelte";
+  import { initSettings } from "./lib/settings.svelte";
   import { dateLanguage } from "./lib/parse";
-  import { comboFromEvent } from "./lib/shortcuts";
+  import { keepTabInside } from "./lib/focus";
 
   let recording = $state<"quick_add" | "list" | null>(null);
-  let error = $state<string | null>(null);
+  let editor = $state<ShortcutEditor>();
 
   onMount(() => {
-    const unlisteners: UnlistenFn[] = [];
     initSettings();
-    listen<string>("purser://shortcut-error", (e) => {
-      error = e.payload;
-    }).then((fn) => unlisteners.push(fn));
-    // recording must never survive losing focus — a keystroke meant for
-    // another application could otherwise reassign the shortcut. The sheet
-    // stays open (backend keeps it while capturing); explain what happened:
-    // a combo owned by another app triggers that app and steals focus.
-    getCurrentWindow()
-      .onFocusChanged(({ payload: focused }) => {
-        if (!focused && recording) {
-          recording = null;
-          invoke("end_capture");
-          error =
-            "Recording stopped — that combination seems to be in use by " +
-            "another application (it just triggered there). Try a different one.";
-        }
-      })
-      .then((fn) => unlisteners.push(fn));
-    return () => unlisteners.forEach((fn) => fn());
   });
 
   function close() {
-    if (recording) cancelRecording();
+    editor?.cancelRecording();
     invoke("close_help");
   }
 
-  function startRecord(id: "quick_add" | "list") {
-    error = null;
-    recording = id;
-    // release our own hotkeys so the combo lands in this webview
-    invoke("begin_capture");
-  }
-
-  function cancelRecording() {
-    recording = null;
-    error = null;
-    invoke("end_capture");
-  }
-
-  /** Wrap Tab between the sheet's focusable elements so focus never escapes
-   *  the window (escaping would count as losing focus and close the sheet). */
-  function cycleTab(e: KeyboardEvent) {
-    const focusables = Array.from(
-      document.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], input, [tabindex]:not([tabindex="-1"])'
-      )
-    );
-    if (focusables.length === 0) return;
-    const active = document.activeElement as HTMLElement | null;
-    if (e.shiftKey && active === focusables[0]) {
-      e.preventDefault();
-      focusables[focusables.length - 1].focus();
-    } else if (!e.shiftKey && active === focusables[focusables.length - 1]) {
-      e.preventDefault();
-      focusables[0].focus();
-    }
-  }
-
-  async function onKeydown(e: KeyboardEvent) {
-    if (!recording) {
-      if (e.key === "Escape") {
-        close();
-      } else if (e.key === "Tab") {
-        cycleTab(e);
-      }
-      return;
-    }
-    e.preventDefault();
-    if (e.repeat) return;
+  function onKeydown(e: KeyboardEvent) {
+    // a recording takes every key, Esc included (see ShortcutEditor)
+    if (recording || e.defaultPrevented) return;
     if (e.key === "Escape") {
-      cancelRecording();
-      return;
-    }
-    const { combo, reason } = comboFromEvent(e);
-    if (reason) {
-      error = reason; // keep recording so another combo can be tried
-      return;
-    }
-    if (!combo) return; // modifier only — the main key is still to come
-    const id = recording;
-    try {
-      // set_shortcut re-registers both hotkeys itself on success
-      await invoke("set_shortcut", { id, shortcut: combo });
-      recording = null;
-      error = null;
-    } catch (err) {
-      error = String(err); // keep recording so another combo can be tried
+      close();
+    } else if (e.key === "Tab") {
+      keepTabInside(e);
     }
   }
 </script>
@@ -117,43 +42,7 @@
   <div class="sheet">
     <section>
       <h2>Global</h2>
-      <div class="row global">
-        <span class="keys">
-          {#if recording === "quick_add"}
-            <span class="rec-hint">Press a shortcut…</span>
-          {:else}
-            <kbd>{settings.quickAddPretty}</kbd>
-          {/if}
-          <button
-            class="pen"
-            class:cancel={recording === "quick_add"}
-            title={recording === "quick_add" ? "Cancel recording (Esc)" : "Change shortcut"}
-            onclick={() => (recording === "quick_add" ? cancelRecording() : startRecord("quick_add"))}
-          >
-            {recording === "quick_add" ? "✕" : "✎"}
-          </button>
-        </span>
-        <span class="label">Quick-add popup</span>
-      </div>
-      <div class="row global">
-        <span class="keys">
-          {#if recording === "list"}
-            <span class="rec-hint">Press a shortcut…</span>
-          {:else}
-            <kbd>{settings.listPretty}</kbd>
-          {/if}
-          <button
-            class="pen"
-            class:cancel={recording === "list"}
-            title={recording === "list" ? "Cancel recording (Esc)" : "Change shortcut"}
-            onclick={() => (recording === "list" ? cancelRecording() : startRecord("list"))}
-          >
-            {recording === "list" ? "✕" : "✎"}
-          </button>
-        </span>
-        <span class="label">Todo list popup</span>
-      </div>
-      {#if error}<p class="error">{error}</p>{/if}
+      <ShortcutEditor bind:this={editor} bind:recording />
     </section>
 
     <section>
@@ -172,6 +61,7 @@
       <div class="row"><span class="keys"><kbd>F</kbd></span><span class="label">Cycle due-date filter</span></div>
       <div class="row"><span class="keys"><kbd>Del</kbd></span><span class="label">Delete permanently (Done view)</span></div>
       <div class="row"><span class="keys"><kbd>L</kbd></span><span class="label">Full-size view, view only (<kbd>Ctrl+P</kbd> prints)</span></div>
+      <div class="row"><span class="keys"><kbd>Ctrl+,</kbd></span><span class="label">Settings</span></div>
       <div class="row"><span class="keys"><kbd>Esc</kbd></span><span class="label">Close popup</span></div>
     </section>
 
@@ -198,7 +88,7 @@
         <div class="row"><span class="keys"><kbd>end of October</kbd></span><span class="label">Also early, mid</span></div>
       {/if}
       <div class="row"><span class="keys"><kbd>20261223</kbd></span><span class="label">Compact date</span></div>
-      <p class="note">Language: tray → Settings → Date input</p>
+      <p class="note">Language: Settings (<kbd>Ctrl+,</kbd>) → Date input</p>
     </section>
 
     <p class="tip">
@@ -270,9 +160,6 @@
     font-size: 12px;
     color: var(--text);
   }
-  .row.global {
-    align-items: center;
-  }
   .label {
     flex: 1;
   }
@@ -281,46 +168,6 @@
     min-width: 120px;
     font-size: 11px;
     white-space: nowrap;
-  }
-  /* pencil next to the shortcut, as in the todo list; while recording the
-     same slot holds the ✕ cancel, so the row never shifts */
-  .pen {
-    background: none;
-    border: none;
-    padding: 0;
-    width: 16px;
-    font-size: 12px;
-    color: var(--text-dim);
-    cursor: pointer;
-    flex-shrink: 0;
-    opacity: 0.45;
-  }
-  .row.global:hover .pen,
-  .pen.cancel {
-    opacity: 1;
-  }
-  .pen:hover {
-    color: var(--accent);
-    opacity: 1;
-  }
-  .pen.cancel:hover {
-    color: var(--danger);
-  }
-  .rec-hint {
-    /* same box metrics as a kbd (invisible borders included), so swapping
-       between them never changes the row height */
-    display: inline-block;
-    padding: 1px 5px;
-    border: 1px solid transparent;
-    border-bottom-width: 2px;
-    font-size: 11px;
-    color: var(--accent);
-    white-space: nowrap;
-  }
-  .error {
-    margin-top: 6px;
-    font-size: 11px;
-    color: var(--danger);
   }
   .note {
     margin: 4px 0 0;

@@ -187,6 +187,12 @@ describe("List", () => {
     expect(argsOf(calls, "plugin:sql|execute")).toHaveLength(writes);
   });
 
+  it("opens Settings with Ctrl+,", async () => {
+    await renderList();
+    expect(await key(",", { ctrlKey: true })).toBe(false);
+    expect(argsOf(calls, "open_settings")).toHaveLength(1);
+  });
+
   it("prints with Ctrl+P and the Print button, keeping the window shown meanwhile", async () => {
     const print = vi.spyOn(window, "print");
     await renderList();
