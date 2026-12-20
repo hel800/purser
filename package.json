@@ -28,9 +28,9 @@
     "@tauri-apps/cli": "^2",
     "@testing-library/svelte": "^5.4.2",
     "@vitest/coverage-v8": "^5.1.2",
-    "jsdom": "^31.0.1",
+    "jsdom": "^31.3.0",
     "svelte": "^5",
-    "svelte-check": "^4.7.9",
+    "svelte-check": "^4.8.1",
     "typescript": "^5",
     "vite": "^8",
     "vitest": "^5.1.0"
