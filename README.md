@@ -48,7 +48,11 @@ in. Settings, the keyboard-shortcuts sheet and About, opened from a window,
 stay on top of it; closing them with `Esc` or ✕ returns to that window.
 The two global shortcuts can be reassigned in Settings or the
 keyboard-shortcuts sheet (`?` or `F1`); the ✎ records the next combination
-you press.
+you press. The key is taken as your keyboard layout labels it: on a German
+keyboard `Ctrl+Alt+Z` is the key marked Z, and keys like `ö`, `ä`, `ü` or `+`
+work too (on Windows; elsewhere only punctuation that exists on a US
+keyboard). The numpad and the `<` key next to the left Shift are not
+supported.
 
 ### Settings
 
