@@ -69,6 +69,11 @@ fn pretty_shortcut_labels_punctuation_keys_by_the_layout() {
     );
     assert_eq!(pretty_shortcut_with("ctrl+alt+equal", german), "Ctrl+Alt++");
     assert_eq!(pretty_shortcut_with("ctrl+semicolon", german), "Ctrl+Ü");
+    // ß (German VK_OEM_4) has no single uppercase letter: not "SS"
+    assert_eq!(
+        pretty_shortcut_with("ctrl+bracketleft", |_| Some('ß')),
+        "Ctrl+ß"
+    );
     // letters are the same virtual key on every layout: no lookup
     assert_eq!(pretty_shortcut_with("ctrl+alt+z", german), "Ctrl+Alt+Z");
     // no character from the layout: the US one

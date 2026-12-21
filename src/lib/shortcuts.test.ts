@@ -60,7 +60,7 @@ describe("keyToken", () => {
     expect(keyToken(press("F25", "F25", 0))).toBeNull();
     expect(keyToken(press("1", "Numpad1", 97))).toBeNull();
     expect(keyToken(press("<", "IntlBackslash", 226), true)).toBeNull();
-    expect(keyToken(press("Dead", "Backquote", 0), true)).toBeNull();
+    expect(keyToken(press("Process", "KeyA", 229), true)).toBeNull(); // IME composing
   });
 });
 

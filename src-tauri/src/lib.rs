@@ -1112,10 +1112,13 @@ fn pretty_shortcut_with(combo: &str, layout_char: impl Fn(u32) -> Option<char>) 
         .map(|token| {
             let token = token.to_ascii_lowercase();
             if let Some((_, us_char, vk)) = PUNCTUATION_KEYS.iter().find(|(t, ..)| *t == token) {
-                return layout_char(*vk)
-                    .unwrap_or(*us_char)
-                    .to_uppercase()
-                    .collect();
+                let label = layout_char(*vk).unwrap_or(*us_char);
+                // ö → Ö, but ß stays ß: its uppercase form is "SS"
+                let mut upper = label.to_uppercase();
+                return match (upper.next(), upper.next()) {
+                    (Some(single), None) => single.to_string(),
+                    _ => label.to_string(),
+                };
             }
             match token.as_str() {
                 "ctrl" | "control" => "Ctrl".to_string(),
