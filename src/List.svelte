@@ -21,7 +21,7 @@
     type ViewState,
   } from "./lib/filters";
   import { initSettings } from "./lib/settings.svelte";
-  import { isPrintKey, listKeyAction } from "./lib/keys";
+  import { isPrintKey, isSettingsKey, listKeyAction } from "./lib/keys";
   import FilterBar from "./lib/FilterBar.svelte";
   import Logo from "./lib/Logo.svelte";
   import Toast from "./lib/Toast.svelte";
@@ -185,6 +185,11 @@
     if (isPrintKey(e)) {
       e.preventDefault();
       print();
+      return;
+    }
+    if (isSettingsKey(e)) {
+      e.preventDefault();
+      invoke("open_settings");
       return;
     }
     // leave other modifier combos (Ctrl+C on selected text…) to the webview
