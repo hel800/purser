@@ -1,8 +1,8 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Permissions for the popup, quick-add, about, help and full list windows",
-  "windows": ["popup", "quickadd", "about", "help", "list"],
+  "description": "Permissions for the popup, quick-add, about, help, full list and settings windows",
+  "windows": ["popup", "quickadd", "about", "help", "list", "settings"],
   "permissions": [
     "core:default",
     "core:window:allow-hide",

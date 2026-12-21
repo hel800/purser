@@ -502,6 +502,15 @@ describe("filters and other keys", () => {
     expect(screen.getByRole("status").textContent).toMatch(/To print, open the full-size view/);
   });
 
+  it("opens Settings with Ctrl+, and the ⚙ button, also from inside an editor", async () => {
+    await renderPopup();
+    expect(await key(",", { ctrlKey: true })).toBe(false);
+    await key("e");
+    expect(await key(",", { ctrlKey: true }, editor())).toBe(false);
+    await fireEvent.click(screen.getByTitle("Settings (Ctrl+,)"));
+    expect(argsOf(calls, "open_settings")).toHaveLength(3);
+  });
+
   it("points Ctrl+P to the full-size view from inside an editor too", async () => {
     await renderPopup();
     await key("e");
@@ -778,6 +787,16 @@ describe("data sources", () => {
     await key("F5");
     await waitFor(() => expect(argsOf(calls, "list_sources").length).toBe(before + 1));
     expect(await screen.findByText(/Refreshing data sources/)).toBeTruthy();
+  });
+
+  it("refreshes all sources when Settings asks", async () => {
+    sourceBackend(items([{ id: "XY-1", text: "XY-1 Fix login" }]));
+    render(Popup);
+    await screen.findByText("XY-1 Fix login");
+
+    const before = argsOf(calls, "list_sources").length;
+    await emit("purser://refresh-sources");
+    await waitFor(() => expect(argsOf(calls, "list_sources").length).toBe(before + 1));
   });
 
   it("shows why a source failed and can dismiss the line", async () => {
