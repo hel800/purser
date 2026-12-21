@@ -89,7 +89,7 @@ export function parseDueDate(input: string): string | null {
   return parseDueEntry(input)?.dueAt ?? null;
 }
 
-/** Language that due dates are typed in: the tray setting, or with
+/** Language that due dates are typed in: the Settings choice, or with
  *  "auto" German on a German Windows (WebView2 reports its display
  *  language) and English otherwise. */
 export function dateLanguage(): DateLanguage {

@@ -38,29 +38,39 @@ check. Tray menu → **Check for updates…** looks right away.
 | `Ctrl+P` | Full-size view: print or save as PDF (the small popup points you there) |
 | `U` | Install the offered update (when the update banner is showing) |
 | `?` / `F1` | Open the keyboard-shortcuts sheet (also remaps the two global shortcuts) |
+| `Ctrl+,` | Open Settings (popup, quick-add and full-size view) |
 | `Esc` (or clicking elsewhere) | Dismiss popup |
 
 Left-clicking the tray icon also opens the list; right-click shows a menu.
 The same menu opens from a left or right click on the Purser logo in the
 popup, quick-add and full-size view, without the entry for the window you're
-in. The keyboard-shortcuts sheet and About, opened from a window, stay on top
-of it; closing them with `Esc` or ✕ returns to that window.
-The two global shortcuts can be reassigned from the keyboard-shortcuts sheet
-(`?` or `F1`); the sheet records the next combination you press.
+in. Settings, the keyboard-shortcuts sheet and About, opened from a window,
+stay on top of it; closing them with `Esc` or ✕ returns to that window.
+The two global shortcuts can be reassigned in Settings or the
+keyboard-shortcuts sheet (`?` or `F1`); the ✎ records the next combination
+you press.
 
-### Settings (tray menu → Settings)
+### Settings
 
-- **Start with Windows** - toggles autostart (release builds only; on by
+Tray menu → **Settings…**, `Ctrl+,` or the ⚙ button in the popup's footer.
+Changes apply right away and are stored in `settings.json` next to the
+database.
+
+- **Start with Windows** — toggles autostart (release builds only; on by
   default after the first release-build launch, your choice sticks afterwards)
-- **24-hour clock** — switches due-date display between 24 h and 12 h (`5:00 p.m.`);
-  stored in `settings.json` next to the database
+- **24-hour clock** — switches due-date display between 24 h and 12 h (`5:00 p.m.`)
+- **Check for updates automatically** — on by default; looks for a newer
+  release at startup, once a day and when the popup opens. Off means only
+  the tray's **Check for updates…** looks
 - **Date input** — the language due dates are typed and shown in:
   **Automatic** (default, German on a German Windows, English otherwise),
   **English** or **Deutsch**. Only one language is active at a time, and
   dates are shown in it too (`Fri 16 Oct` or `Fr., 16. Okt.`)
-- **Check for updates automatically** — on by default; looks for a newer
-  release at startup, once a day and when the popup opens. Off means only
-  the tray's **Check for updates…** looks
+- **Global shortcuts** — the two global shortcuts, each with a ✎ to record
+  a new combination
+- **Data sources** — the configured [data sources](#external-data-sources)
+  with their last sync; **Refresh now**, **Show sources.json** (in Explorer)
+  and a link to the setup guide
 
 ### Quick-add syntax
 
@@ -73,7 +83,7 @@ water plants
 ```
 
 - Dates/times are parsed with [chrono-node](https://github.com/wanasit/chrono)
-  in the **Date input** language (tray → Settings):
+  in the **Date input** language (Settings):
   - English: `friday 5pm`, `tomorrow`, `in 2 weeks`, `Aug 20`,
     `coming monday`, `early/mid/end of October`, …
     Times need am/pm in any spelling: `5pm`, `5 PM`, `5:30 p.m.`, `5A.M.`
@@ -208,10 +218,10 @@ before the update.
 ## Autostart
 
 Release builds register themselves to start with Windows on first launch
-(silently, via `--autostart`); afterwards the tray setting decides. If the
+(silently, via `--autostart`); afterwards the Settings choice decides. If the
 entry starts another exe — a moved install, or a dev build that was registered
 earlier — a release build points it at itself again. Dev builds never
-auto-enable it and leave the tray setting alone: autostarting one after login
+auto-enable it and leave the setting alone: autostarting one after login
 would only show the webview's "localhost refused to connect", because its
 pages come from the Vite dev server.
 

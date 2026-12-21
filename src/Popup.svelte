@@ -43,7 +43,7 @@
     type UpdateInfo,
     type UpdatePhase,
   } from "./lib/updater";
-  import { isPrintKey, popupKeyAction } from "./lib/keys";
+  import { isPrintKey, isSettingsKey, popupKeyAction } from "./lib/keys";
   import Logo from "./lib/Logo.svelte";
   import Toast from "./lib/Toast.svelte";
   import Lock from "./lib/Lock.svelte";
@@ -282,6 +282,8 @@
     // imports run here (this webview is always loaded); the backend shows
     // the result and then opens the list, which refreshes it
     const unlistenImport = listen<ImportRequest>("purser://import", (e) => runImport(e.payload));
+    // Settings → Refresh now
+    const unlistenRefreshSources = listen("purser://refresh-sources", () => sources?.refresh());
     // sources run here too, for the same reason; a hidden popup reloads on show anyway
     sourceSyncTimes().then((times) => (syncTimes = times));
     sources = startSourceRefresh({
@@ -306,6 +308,7 @@
       unlistenCheck.then((f) => f());
       unlisten.then((f) => f());
       unlistenImport.then((f) => f());
+      unlistenRefreshSources.then((f) => f());
     };
   });
 
@@ -364,6 +367,10 @@
 
   function openHelp() {
     invoke("open_help");
+  }
+
+  function openSettings() {
+    invoke("open_settings");
   }
 
   /** Same as tray → Import todos…; the file dialog takes focus, so the
@@ -598,14 +605,18 @@
 
   let printToast = $state<Toast>();
 
-  // the small popup would print only its visible rows: point to the
-  // full-size view instead. Capture phase, because the edit inputs stop
-  // their keys from bubbling to the window.
-  function blockPrint(e: KeyboardEvent) {
+  // Capture phase, because the edit inputs stop their keys from bubbling to
+  // the window. The small popup would print only its visible rows: Ctrl+P
+  // points to the full-size view instead.
+  function onKeydownCapture(e: KeyboardEvent) {
     if (isPrintKey(e)) {
       e.preventDefault();
       e.stopPropagation();
       printToast?.flash();
+    } else if (isSettingsKey(e)) {
+      e.preventDefault();
+      e.stopPropagation();
+      openSettings();
     }
   }
 
@@ -706,7 +717,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onkeydowncapture={blockPrint} />
+<svelte:window onkeydown={onKeydown} onkeydowncapture={onKeydownCapture} />
 
 <main>
   <header>
@@ -1022,6 +1033,7 @@
     </span>
     <span class="footer-actions">
       <button class="small-btn" onclick={openImport} title="Import todos from a .txt or .csv file…">⇧</button>
+      <button class="small-btn" onclick={openSettings} title="Settings (Ctrl+,)">⚙</button>
       <button class="small-btn" onclick={openHelp} title="Keyboard shortcuts (? / F1)">?</button>
       <button class="wordmark-btn" onclick={openAbout} title="About Purser">
         <img class="wordmark" src={wordmark} alt="Purser" width="60" height="9" />
