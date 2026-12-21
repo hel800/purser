@@ -108,6 +108,13 @@ describe("QuickAdd", () => {
     expect(await key("Tab")).toBe(false); // default prevented
   });
 
+  it("opens Settings with Ctrl+, and keeps the input", async () => {
+    await type("call bob");
+    expect(await key(",", { ctrlKey: true })).toBe(false);
+    expect(argsOf(calls, "open_settings")).toHaveLength(1);
+    expect(input.value).toBe("call bob");
+  });
+
   it("clears with Ctrl+Backspace, hides with Esc and opens the help", async () => {
     await type("call bob");
     await key("Backspace");

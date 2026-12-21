@@ -285,3 +285,40 @@ fn any_registered_autostart_command_with_another_exe_counts() {
         exe
     ));
 }
+
+// SettingsChange
+
+#[test]
+fn applies_only_the_settings_a_change_names() {
+    let mut settings = Settings::default();
+    let change = SettingsChange {
+        hour24: Some(false),
+        ..Default::default()
+    };
+    assert!(change.validate().is_ok());
+    apply_settings_change(&mut settings, change);
+    assert!(!settings.hour24);
+    assert!(settings.auto_update_check);
+    assert_eq!(settings.date_language, "auto");
+
+    let change = SettingsChange {
+        auto_update_check: Some(false),
+        date_language: Some("de".into()),
+        ..Default::default()
+    };
+    assert!(change.validate().is_ok());
+    apply_settings_change(&mut settings, change);
+    assert!(!settings.hour24);
+    assert!(!settings.auto_update_check);
+    assert_eq!(settings.date_language, "de");
+}
+
+#[test]
+fn rejects_an_unknown_date_language() {
+    let change = SettingsChange {
+        hour24: Some(false),
+        date_language: Some("fr".into()),
+        ..Default::default()
+    };
+    assert!(change.validate().is_err());
+}

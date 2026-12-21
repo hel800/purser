@@ -23,6 +23,11 @@ export function isPrintKey(e: Pick<KeyboardEvent, "ctrlKey" | "key">): boolean {
   return e.ctrlKey && e.key.toLowerCase() === "p";
 }
 
+/** Ctrl+, opens Settings from the popup, the full-size view and quick-add. */
+export function isSettingsKey(e: Pick<KeyboardEvent, "ctrlKey" | "altKey" | "key">): boolean {
+  return e.ctrlKey && !e.altKey && e.key === ",";
+}
+
 export type View = "open" | "done";
 
 export type PopupAction =

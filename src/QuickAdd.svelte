@@ -8,7 +8,7 @@
   import { completeTag, tagAtCaret, tagGhost, tagSuggestions } from "./lib/quickadd";
   import { addTodo, listCategories, type Category } from "./lib/db";
   import { initSettings } from "./lib/settings.svelte";
-  import { quickAddKeyAction } from "./lib/keys";
+  import { isSettingsKey, quickAddKeyAction } from "./lib/keys";
   import Logo from "./lib/Logo.svelte";
   import wordmark from "./assets/purser-wordmark.png";
 
@@ -117,6 +117,11 @@
   }
 
   async function onKeydown(e: KeyboardEvent) {
+    if (isSettingsKey(e)) {
+      e.preventDefault();
+      invoke("open_settings");
+      return;
+    }
     const { action, preventDefault } = quickAddKeyAction(e.key, e.ctrlKey, ghost !== "");
     if (preventDefault) e.preventDefault();
     switch (action) {
