@@ -26,12 +26,13 @@ jobs:
   frontend:
     name: frontend
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - run: npm ci
@@ -65,11 +66,12 @@ jobs:
   rust:
     name: rust (${{ matrix.name }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: windows-latest
+          - os: windows-2025
             name: windows
           - os: ubuntu-24.04
             name: linux
@@ -78,7 +80,7 @@ jobs:
 
       - uses: actions/setup-node@v7
         with:
-          node-version: 24
+          node-version-file: .nvmrc
           cache: npm
 
       - name: Install Tauri system dependencies
@@ -89,9 +91,10 @@ jobs:
             libwebkit2gtk-4.1-dev build-essential curl wget file \
             libxdo-dev libssl-dev libayatana-appindicator3-dev librsvg2-dev
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: clippy, rustfmt
+      # without arguments, rustup installs what rust-toolchain.toml asks for
+      - name: Install the pinned Rust toolchain
+        run: rustup toolchain install
+        working-directory: src-tauri
 
       - uses: swatinem/rust-cache@v2
         with:
@@ -102,15 +105,19 @@ jobs:
       - run: npm run build
 
       - name: cargo fmt
-        run: cargo fmt --manifest-path src-tauri/Cargo.toml --check
+        run: cargo fmt --check
+        working-directory: src-tauri
 
       - name: cargo clippy
-        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
+        run: cargo clippy --all-targets --locked -- -D warnings
+        working-directory: src-tauri
 
       - name: cargo build
-        run: cargo build --manifest-path src-tauri/Cargo.toml --locked
+        run: cargo build --locked
+        working-directory: src-tauri
 
       # --lib: main.rs has no tests and there are no doctests, so this skips
       # linking a second Tauri binary (slow on the Windows runner)
       - name: cargo test
-        run: cargo test --lib --manifest-path src-tauri/Cargo.toml --locked
+        run: cargo test --lib --locked
+        working-directory: src-tauri
