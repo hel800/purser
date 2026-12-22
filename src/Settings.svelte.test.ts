@@ -148,7 +148,7 @@ describe("Settings", () => {
     await renderSettings();
     await fireEvent.click(screen.getAllByTitle("Change shortcut")[1]);
     expect(argsOf(calls, "begin_capture")).toHaveLength(1);
-    await fireEvent.keyDown(window, { key: "M", code: "KeyM", ctrlKey: true, altKey: true });
+    await fireEvent.keyDown(window, { key: "M", code: "KeyM", keyCode: 77, ctrlKey: true, altKey: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([{ id: "list", shortcut: "ctrl+alt+m" }]);
   });
 

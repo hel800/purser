@@ -1047,22 +1047,91 @@ fn dismiss_dialog(app: &AppHandle, label: &str) {
     });
 }
 
+/// The punctuation keys a shortcut can use: the token the recorder stores,
+/// the character the key carries on a US layout and its Windows virtual key.
+/// Windows registers a hotkey by virtual key, and which character that key
+/// carries depends on the layout: `backquote` (VK_OEM_3) is ` on a US
+/// keyboard and ö on a German one.
+const PUNCTUATION_KEYS: [(&str, char, u32); 11] = [
+    ("semicolon", ';', 0xBA),
+    ("equal", '=', 0xBB),
+    ("comma", ',', 0xBC),
+    ("minus", '-', 0xBD),
+    ("period", '.', 0xBE),
+    ("slash", '/', 0xBF),
+    ("backquote", '`', 0xC0),
+    ("bracketleft", '[', 0xDB),
+    ("backslash", '\\', 0xDC),
+    ("bracketright", ']', 0xDD),
+    ("quote", '\'', 0xDE),
+];
+
+/// The character a virtual key types (unshifted) on the active keyboard
+/// layout, or None if it types nothing. The layout is the foreground
+/// window's: a tauri command runs on a worker thread, whose own layout is
+/// the system default rather than the one the user is typing with.
+#[cfg(windows)]
+fn layout_char(vk: u32) -> Option<char> {
+    use std::ffi::c_void;
+    #[link(name = "user32")]
+    extern "system" {
+        fn GetForegroundWindow() -> *mut c_void;
+        fn GetWindowThreadProcessId(hwnd: *mut c_void, process_id: *mut u32) -> u32;
+        fn GetKeyboardLayout(thread_id: u32) -> *mut c_void;
+        fn MapVirtualKeyExW(code: u32, map_type: u32, layout: *mut c_void) -> u32;
+    }
+    const MAPVK_VK_TO_CHAR: u32 = 2;
+    // SAFETY: plain user32 queries without pointers we own; a null window
+    // gives thread 0, which GetKeyboardLayout reads as the current thread
+    let mapped = unsafe {
+        let thread = GetWindowThreadProcessId(GetForegroundWindow(), std::ptr::null_mut());
+        MapVirtualKeyExW(vk, MAPVK_VK_TO_CHAR, GetKeyboardLayout(thread))
+    };
+    // the top bit marks a dead key (^ or ´): its character is still the label
+    char::from_u32(mapped & 0x7FFF_FFFF).filter(|c| *c != '\0')
+}
+
+/// Elsewhere a punctuation hotkey is registered by its US character.
+#[cfg(not(windows))]
+fn layout_char(_vk: u32) -> Option<char> {
+    None
+}
+
 /// Human-friendly form of a stored combo ("ctrl+alt+n" → "Ctrl+Alt+N") for
-/// the tray menu accelerator text.
+/// the tray menu accelerator text and the settings.
 fn pretty_shortcut(combo: &str) -> String {
+    pretty_shortcut_with(combo, layout_char)
+}
+
+/// `pretty_shortcut` with the layout lookup passed in: a punctuation key is
+/// shown as the character it carries on the user's keyboard ("Ö"), falling
+/// back to the US one.
+fn pretty_shortcut_with(combo: &str, layout_char: impl Fn(u32) -> Option<char>) -> String {
     combo
         .split('+')
-        .map(|token| match token.to_ascii_lowercase().as_str() {
-            "ctrl" | "control" => "Ctrl".to_string(),
-            "alt" | "option" => "Alt".to_string(),
-            "shift" => "Shift".to_string(),
-            "super" | "cmd" | "command" | "win" => "Win".to_string(),
-            t if t.len() == 1 => t.to_uppercase(),
-            t => {
-                let mut chars = t.chars();
-                match chars.next() {
-                    Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
-                    None => String::new(),
+        .map(|token| {
+            let token = token.to_ascii_lowercase();
+            if let Some((_, us_char, vk)) = PUNCTUATION_KEYS.iter().find(|(t, ..)| *t == token) {
+                let label = layout_char(*vk).unwrap_or(*us_char);
+                // ö → Ö, but ß stays ß: its uppercase form is "SS"
+                let mut upper = label.to_uppercase();
+                return match (upper.next(), upper.next()) {
+                    (Some(single), None) => single.to_string(),
+                    _ => label.to_string(),
+                };
+            }
+            match token.as_str() {
+                "ctrl" | "control" => "Ctrl".to_string(),
+                "alt" | "option" => "Alt".to_string(),
+                "shift" => "Shift".to_string(),
+                "super" | "cmd" | "command" | "win" => "Win".to_string(),
+                t if t.len() == 1 => t.to_uppercase(),
+                t => {
+                    let mut chars = t.chars();
+                    match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => String::new(),
+                    }
                 }
             }
         })

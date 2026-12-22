@@ -51,10 +51,10 @@ describe("Help", () => {
 
     // modifiers alone wait for the key; repeats are ignored
     await fireEvent.keyDown(window, { key: "Control", code: "ControlLeft", ctrlKey: true });
-    await fireEvent.keyDown(window, { key: "a", code: "KeyA", ctrlKey: true, repeat: true });
+    await fireEvent.keyDown(window, { key: "a", code: "KeyA", keyCode: 65, ctrlKey: true, repeat: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([]);
 
-    await fireEvent.keyDown(window, { key: "A", code: "KeyA", ctrlKey: true, shiftKey: true });
+    await fireEvent.keyDown(window, { key: "A", code: "KeyA", keyCode: 65, ctrlKey: true, shiftKey: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([{ id: "quick_add", shortcut: "ctrl+shift+a" }]);
     expect(screen.queryByText("Press a shortcut…")).toBeNull();
     expect(errorText()).toBeNull();
@@ -68,10 +68,10 @@ describe("Help", () => {
     });
     await fireEvent.click(pens()[1]);
 
-    await fireEvent.keyDown(window, { key: "x", code: "KeyX" });
+    await fireEvent.keyDown(window, { key: "x", code: "KeyX", keyCode: 88 });
     expect(errorText()).toMatch(/Hold down a modifier/);
 
-    await fireEvent.keyDown(window, { key: "x", code: "KeyX", altKey: true });
+    await fireEvent.keyDown(window, { key: "x", code: "KeyX", keyCode: 88, altKey: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([{ id: "list", shortcut: "alt+x" }]);
     expect(errorText()).toBe("already in use");
     expect(screen.getByText("Press a shortcut…")).toBeTruthy();
