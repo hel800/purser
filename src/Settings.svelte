@@ -206,11 +206,12 @@
         <p class="note">None configured. Items from Jira or other systems show up as read-only todos.</p>
       {:else}
         {#each sources as source (source.id)}
+          {@const syncedAt = syncTimes[source.id]}
           <div class="source">
             <span class="source-id">{source.id}</span>
             <span class="aside">#{source.category} · every {source.refreshMinutes} min</span>
             <span class="synced">
-              {syncTimes[source.id] ? `synced ${formatSyncTime(syncTimes[source.id])}` : "not synced yet"}
+              {syncedAt ? `synced ${formatSyncTime(syncedAt)}` : "not synced yet"}
             </span>
           </div>
         {/each}

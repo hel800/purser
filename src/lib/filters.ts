@@ -62,7 +62,7 @@ export function nextCategory(todos: Todo[], current: CategoryFilter): CategoryFi
 
 export function nextDue(current: DueFilter): DueFilter {
   const i = DUE_CYCLE.indexOf(current);
-  return DUE_CYCLE[(i + 1) % DUE_CYCLE.length];
+  return DUE_CYCLE[(i + 1) % DUE_CYCLE.length]!;
 }
 
 function matchesDue(t: Todo, filter: DueFilter): boolean {

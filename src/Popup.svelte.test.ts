@@ -129,7 +129,7 @@ describe("list", () => {
 
   it("ticks a todo with its check button", async () => {
     await renderPopup();
-    await fireEvent.click(screen.getAllByTitle("Mark as done")[3]);
+    await fireEvent.click(screen.getAllByTitle("Mark as done")[3]!);
     await waitFor(() => expect(texts()).not.toContain("plan trip"));
     expect((await doneTodos()).map((t) => t.text)).toEqual(["plan trip"]);
   });
@@ -193,7 +193,7 @@ describe("editing", () => {
     await fireEvent.input(editor(), { target: { value: "changed" } });
     await key("Escape", {}, editor());
     expect(document.querySelector("input.edit")).toBeNull();
-    await fireEvent.click(screen.getAllByTitle("Edit todo (E)")[1]);
+    await fireEvent.click(screen.getAllByTitle("Edit todo (E)")[1]!);
     expect(editor().value).toBe("call bob");
     // keys typed into the editor don't reach the list
     await key("j", {}, editor());
@@ -223,10 +223,10 @@ describe("editing", () => {
 
   it("removes the due date with an empty entry", async () => {
     await renderPopup();
-    await fireEvent.click(screen.getAllByTitle("Edit due date (D)")[0]);
+    await fireEvent.click(screen.getAllByTitle("Edit due date (D)")[0]!);
     await key("Enter", {}, editor());
     await waitFor(async () => expect((await todoNamed("pay rent")).due_at).toBeNull());
-    await fireEvent.click(screen.getAllByTitle("Add due date (D)")[0]);
+    await fireEvent.click(screen.getAllByTitle("Add due date (D)")[0]!);
     expect(editor()).not.toBeNull();
   });
 
@@ -286,11 +286,11 @@ describe("notes", () => {
 
   it("starts the first note from the indicator, and cancelling collapses it again", async () => {
     await renderPopup();
-    await fireEvent.click(screen.getAllByTitle("Add note (N)")[0]);
+    await fireEvent.click(screen.getAllByTitle("Add note (N)")[0]!);
     const input = document.querySelector<HTMLTextAreaElement>(".notes-input")!;
     expect(input.value).toBe("");
     // the indicator does nothing more while editing
-    await fireEvent.click(screen.getAllByTitle("Add note (N)")[0]);
+    await fireEvent.click(screen.getAllByTitle("Add note (N)")[0]!);
     await key("Escape", {}, input);
     await waitFor(() => expect(document.querySelector(".notes")).toBeNull());
   });
@@ -414,7 +414,7 @@ describe("category editor", () => {
 
   it("renames and recolors a category from its heading", async () => {
     await renderPopup();
-    await fireEvent.click(screen.getAllByTitle("Edit category")[1]);
+    await fireEvent.click(screen.getAllByTitle("Edit category")[1]!);
     expect(nameInput().value).toBe("Work");
     // another category's name is taken
     await fireEvent.input(nameInput(), { target: { value: "home" } });
@@ -432,7 +432,7 @@ describe("category editor", () => {
 
   it("saves with Enter, cancels with Esc, ✕ or a click away", async () => {
     await renderPopup();
-    const pen = () => screen.getAllByTitle("Edit category")[0];
+    const pen = () => screen.getAllByTitle("Edit category")[0]!;
     await fireEvent.click(pen());
     await fireEvent.click(pen()); // already editing
     await key("Escape", {}, nameInput());
@@ -455,7 +455,7 @@ describe("category editor", () => {
 
   it("never lets an orphaned category edit lock the keyboard", async () => {
     await renderPopup();
-    await fireEvent.click(screen.getAllByTitle("Edit category")[0]);
+    await fireEvent.click(screen.getAllByTitle("Edit category")[0]!);
     await key("j");
     expect(selectedText()).toBe("pay rent");
     await key("Escape");
