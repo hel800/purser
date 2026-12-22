@@ -31,7 +31,7 @@ async function renderSettings(handlers: Record<string, IpcHandler> = {}, stored:
   await screen.findByText(stored.quickAddPretty);
 }
 
-const checkbox = (label: string) => screen.getByLabelText(label, { exact: false }) as HTMLInputElement;
+const checkbox = (label: string) => screen.getByLabelText<HTMLInputElement>(label, { exact: false });
 
 beforeEach(() => {
   freezeAt(new Date(2026, 9, 16, 9, 30));
@@ -167,7 +167,7 @@ describe("Settings: data sources", () => {
   it("says when none are configured", async () => {
     await renderSettings();
     expect(await screen.findByText(/None configured/)).toBeTruthy();
-    expect((screen.getByText("Refresh now") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText<HTMLButtonElement>("Refresh now").disabled).toBe(true);
   });
 
   it("lists the sources with their last sync", async () => {

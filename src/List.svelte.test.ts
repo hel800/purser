@@ -66,7 +66,7 @@ describe("List", () => {
   it("shows the open todos by category with their urgency spelled out", async () => {
     await renderList();
     expect(title()).toBe("Purser — Open");
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent!.trim())).toEqual(["Home", "Work", "No category"]);
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent.trim())).toEqual(["Home", "Work", "No category"]);
     expect(texts()).toEqual(["pay rent", "call bob", "standup notes", "plan trip"]);
     expect([...document.querySelectorAll(".due-flag")].map((e) => e.textContent)).toEqual([
       "(overdue)",
@@ -119,15 +119,15 @@ describe("List", () => {
     await renderList();
     await key("Tab");
     await waitFor(() => expect(title()).toBe("Purser — Done"));
-    expect(document.querySelector(".check")!.textContent!.trim()).toBe("✓");
+    expect(document.querySelector(".check")!.textContent.trim()).toBe("✓");
 
     await fireEvent.click(screen.getByText("Open"));
     await waitFor(() => expect(title()).toBe("Purser — Open"));
     await fireEvent.click(screen.getByText("Open")); // already there
 
     const loads = selects().length;
-    key("Tab");
-    key("Tab");
+    void key("Tab");
+    void key("Tab");
     // both loads have to finish before the end state means anything
     await waitFor(() => expect(selects().length).toBeGreaterThanOrEqual(loads + 2));
     await settled();
@@ -267,7 +267,7 @@ describe("data sources", () => {
     ]);
     await renderList();
 
-    const row = [...document.querySelectorAll(".todo")].find((r) => r.textContent!.includes("XY-1"))!;
+    const row = [...document.querySelectorAll(".todo")].find((r) => r.textContent.includes("XY-1"))!;
     expect(row.querySelector(".check.external")).toBeTruthy();
     expect(row.querySelector(".check:not(.external)")).toBeNull();
     expect(row.querySelector(".text.readonly")).toBeTruthy();

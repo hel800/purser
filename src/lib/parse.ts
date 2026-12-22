@@ -25,7 +25,8 @@ export function isValidCategoryName(name: string): boolean {
  * `isPastOnEntry`), so the preview can warn about a likely typo.
  */
 export function parseTodo(input: string): ParsedTodo & { duePast: boolean } {
-  let { text, notes } = splitNote(input);
+  const { text: textWithTags, notes } = splitNote(input);
+  let text = textWithTags;
 
   let category: string | null = null;
   const tagMatch = text.match(new RegExp(`#(${TAG_CHARS}+)`, "u"));

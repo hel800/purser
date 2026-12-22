@@ -38,7 +38,7 @@ const NOT_BEFORE_WORD = "(?![\\p{L}\\p{N}])";
  */
 function atWordStart(parser: Parser): Parser {
   return {
-    pattern: parser.pattern,
+    pattern: (context) => parser.pattern(context),
     extract: (context, match) => {
       const before = context.text.slice(0, match.index);
       return /[\p{L}\p{N}]$/u.test(before) ? null : parser.extract(context, match);

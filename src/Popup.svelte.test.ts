@@ -73,7 +73,7 @@ const writes = (prefix: string) =>
 describe("list", () => {
   it("groups the open todos by category, uncategorized last", async () => {
     await renderPopup();
-    expect([...document.querySelectorAll("h2")].map((h) => h.textContent!.replace("✎", "").trim())).toEqual([
+    expect([...document.querySelectorAll("h2")].map((h) => h.textContent.replace("✎", "").trim())).toEqual([
       "Home",
       "Work",
       "No category",
@@ -310,7 +310,7 @@ describe("notes", () => {
 });
 
 describe("category menu", () => {
-  const menuRows = () => [...document.querySelectorAll(".menu-item:not(.create)")].map((e) => e.textContent!.trim());
+  const menuRows = () => [...document.querySelectorAll(".menu-item:not(.create)")].map((e) => e.textContent.trim());
   const menuInput = () => document.querySelector<HTMLInputElement>(".menu-create-input")!;
   const active = () => document.querySelector(".menu-item.active");
 
@@ -357,9 +357,9 @@ describe("category menu", () => {
     await key("ArrowDown");
     await key("j");
     await key("j"); // stops at the last row
-    expect(active()!.textContent!.trim()).toBe("No category");
+    expect(active()!.textContent.trim()).toBe("No category");
     await key("k");
-    expect(active()!.textContent!.trim()).toBe("Work");
+    expect(active()!.textContent.trim()).toBe("Work");
     await key("Enter");
     await waitFor(() => expect(document.querySelector(".menu-backdrop .menu")).toBeNull());
     expect((await todoNamed("pay rent")).category_name).toBe("Work");
@@ -737,12 +737,12 @@ describe("data sources", () => {
     expect(await screen.findByText(/Data source jira connected/)).toBeTruthy();
     expect(await screen.findByText(/2 items added/)).toBeTruthy();
 
-    const row = [...document.querySelectorAll(".todo")].find((r) => r.textContent!.includes("XY-1"))!;
+    const row = [...document.querySelectorAll(".todo")].find((r) => r.textContent.includes("XY-1"))!;
     expect(row.querySelector(".check.external")).toBeTruthy();
     expect(row.querySelector(".check:not(.external)")).toBeNull();
     expect(row.classList.contains("readonly")).toBe(true);
     expect(row.querySelector(".check.external")!.getAttribute("title")).toMatch(/Read-only, from jira .* synced /);
-    expect([...document.querySelectorAll("h2")].some((h) => h.textContent!.includes("jira"))).toBe(true);
+    expect([...document.querySelectorAll("h2")].some((h) => h.textContent.includes("jira"))).toBe(true);
   });
 
   it("explains why source-owned keys do nothing and leaves the item alone", async () => {

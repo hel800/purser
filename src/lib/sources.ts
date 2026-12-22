@@ -183,7 +183,7 @@ export function startSourceRefresh(events: SourceEvents): SourceRefresher {
     await Promise.all(due.map(run));
   }
 
-  refresh();
+  void refresh();
   return {
     refresh,
     stop: () => timers.forEach(clearInterval),

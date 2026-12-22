@@ -82,22 +82,22 @@
       if (!hintsEl) return;
       const hintsHeight = Math.max(HINTS_BASE, hintsEl.offsetHeight);
       const inputHeight = Math.max(INPUT_BASE, inputEl?.offsetHeight ?? INPUT_BASE);
-      win.setSize(
+      void win.setSize(
         new LogicalSize(620, BASE_HEIGHT + (hintsHeight - HINTS_BASE) + (inputHeight - INPUT_BASE))
       );
     });
   }
 
   onMount(() => {
-    initSettings();
-    loadCategories();
+    void initSettings();
+    void loadCategories();
     inputEl.focus();
     document.addEventListener("selectionchange", syncCaret);
     const resizeObserver = new ResizeObserver(() => fitWindow());
     resizeObserver.observe(hintsEl);
     resizeObserver.observe(inputEl);
     const unlisten = listen("purser://focus", () => {
-      loadCategories();
+      void loadCategories();
       // keep any half-typed todo; put the caret at its end
       inputEl.focus();
       inputEl.setSelectionRange(value.length, value.length);
@@ -106,7 +106,7 @@
     return () => {
       document.removeEventListener("selectionchange", syncCaret);
       resizeObserver.disconnect();
-      unlisten.then((f) => f());
+      void unlisten.then((f) => f());
     };
   });
 
@@ -119,14 +119,14 @@
   async function onKeydown(e: KeyboardEvent) {
     if (isSettingsKey(e)) {
       e.preventDefault();
-      invoke("open_settings");
+      void invoke("open_settings");
       return;
     }
     const { action, preventDefault } = quickAddKeyAction(e.key, e.ctrlKey, ghost !== "");
     if (preventDefault) e.preventDefault();
     switch (action) {
       case "help":
-        invoke("open_help");
+        void invoke("open_help");
         break;
       case "complete":
         complete();

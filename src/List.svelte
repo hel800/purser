@@ -104,7 +104,7 @@
     filterMenu = null;
     // `wanted`, not `view`: a switch may still be loading when L is pressed
     const state: ViewState = { view: wanted, catFilter, dueFilter };
-    invoke("close_list", { state });
+    void invoke("close_list", { state });
   }
 
   /** Briefly explains why an edit key or a tick did nothing here. */
@@ -113,7 +113,7 @@
   }
 
   function openHelp() {
-    invoke("open_help");
+    void invoke("open_help");
   }
 
   async function switchView(v: View) {
@@ -158,38 +158,38 @@
   }
 
   onMount(() => {
-    initSettings();
+    void initSettings();
     // pulled rather than only pushed: a hand-over sent before this webview
     // mounted (L right after startup) would otherwise be lost
-    pullState();
+    void pullState();
     // edits in the popup or quick-add show up right away while the view is
     // open; a hidden view skips them, since the focus reload on show fetches
     // anyway (and also refreshes overdue/soon highlighting after time passed)
     const unlistenChanged = listen("purser://todos-changed", async () => {
-      if (await win.isVisible()) reload();
+      if (await win.isVisible()) void reload();
     });
     const unlistenFocus = win.onFocusChanged(({ payload: focused }) => {
-      if (focused) reload();
+      if (focused) void reload();
     });
     // sent before the window shows, once the popup's view and filters (or
     // null, when opened from the tray) are stored for us to pull
     const unlistenState = listen("purser://list-state", pullState);
     return () => {
-      unlistenChanged.then((f) => f());
-      unlistenFocus.then((f) => f());
-      unlistenState.then((f) => f());
+      void unlistenChanged.then((f) => f());
+      void unlistenFocus.then((f) => f());
+      void unlistenState.then((f) => f());
     };
   });
 
   async function onKeydown(e: KeyboardEvent) {
     if (isPrintKey(e)) {
       e.preventDefault();
-      print();
+      void print();
       return;
     }
     if (isSettingsKey(e)) {
       e.preventDefault();
-      invoke("open_settings");
+      void invoke("open_settings");
       return;
     }
     // leave other modifier combos (Ctrl+C on selected text…) to the webview

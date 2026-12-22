@@ -55,7 +55,7 @@
       {/if}
       {catFilterInfo.label}
       {#if catFilter !== null}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <span
           class="pill-x"
           role="button"
@@ -93,7 +93,7 @@
     >
       {DUE_LABELS[dueFilter]}
       {#if dueFilter !== "all"}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <span
           class="pill-x"
           role="button"
