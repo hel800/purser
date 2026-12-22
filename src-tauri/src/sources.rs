@@ -350,6 +350,32 @@ mod tests {
     }
 
     #[test]
+    fn finds_the_command_of_a_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("sources.json");
+        assert!(find_command(&path, "jira")
+            .unwrap_err()
+            .starts_with("sources.json: "));
+
+        std::fs::write(&path, "{ nope").unwrap();
+        assert!(find_command(&path, "jira")
+            .unwrap_err()
+            .starts_with("sources.json is invalid: "));
+
+        // read fresh on every call, so an edited file applies at once
+        std::fs::write(
+            &path,
+            r#"{ "sources": [ { "id": "gh", "command": "x" }, { "id": " jira ", "command": "y" } ] }"#,
+        )
+        .unwrap();
+        assert_eq!(find_command(&path, "jira").unwrap(), "y");
+        assert_eq!(
+            find_command(&path, "gone").unwrap_err(),
+            "source \"gone\" is no longer configured"
+        );
+    }
+
+    #[test]
     fn expands_scripts_folder() {
         let dir = Path::new("C:/Purser/sources");
         assert_eq!(
@@ -387,6 +413,12 @@ mod tests {
         assert_eq!(run_command("echo hello").unwrap().trim(), "hello");
         let err = run_command("echo broken 1>&2 && exit 3").unwrap_err();
         assert_eq!(err, "broken");
+        // no error output: the exit status is all there is to report
+        let err = run_command("exit 3").unwrap_err();
+        assert!(
+            err.starts_with("exited with ") && err.contains('3'),
+            "{err}"
+        );
     }
 
     #[test]
