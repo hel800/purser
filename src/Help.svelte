@@ -11,12 +11,12 @@
   let editor = $state<ShortcutEditor>();
 
   onMount(() => {
-    initSettings();
+    void initSettings();
   });
 
   function close() {
     editor?.cancelRecording();
-    invoke("close_help");
+    void invoke("close_help");
   }
 
   function onKeydown(e: KeyboardEvent) {

@@ -6,7 +6,7 @@
 
   function openMenu(e: MouseEvent) {
     e.preventDefault();
-    invoke("show_app_menu");
+    void invoke("show_app_menu");
   }
 </script>
 

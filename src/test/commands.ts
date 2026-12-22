@@ -43,12 +43,12 @@ function parseCommands(source: string): Map<string, CommandArgs> {
   const fn = /#\[tauri::command\]\s*(?:pub\s+)?(?:async\s+)?fn\s+(\w+)\s*\(([^)]*)\)/g;
   for (const [, name, params] of source.matchAll(fn)) {
     const args: CommandArgs = { required: [], optional: [] };
-    for (const param of splitParams(params)) {
+    for (const param of splitParams(params!)) {
       const [, argName, type] = param.match(/^(\w+)\s*:\s*(.+)$/s)!;
-      if (INJECTED.test(type)) continue;
-      (type.startsWith("Option<") ? args.optional : args.required).push(camelCase(argName));
+      if (INJECTED.test(type!)) continue;
+      (type!.startsWith("Option<") ? args.optional : args.required).push(camelCase(argName!));
     }
-    commands.set(name, args);
+    commands.set(name!, args);
   }
   return commands;
 }
@@ -61,7 +61,7 @@ export const COMMAND_SIGNATURES = new Map(
 /** The commands lib.rs registers in `generate_handler!`, by bare name. */
 export const REGISTERED_COMMANDS = new Set(
   lib
-    .match(/generate_handler!\[([^\]]*)\]/)![1]
+    .match(/generate_handler!\[([^\]]*)\]/)![1]!
     .split(",")
     .map((name) => name.trim().split("::").pop() ?? "")
     .filter(Boolean)
@@ -73,13 +73,13 @@ const CORE_PLUGINS = ["app", "event", "window", "webview", "path", "menu", "tray
 /** The plugins a `plugin:<name>|…` command may address. */
 export const PLUGINS = new Set([
   ...CORE_PLUGINS,
-  ...[...lib.matchAll(/tauri_plugin_(\w+)::/g)].map(([, name]) => name.replace(/_/g, "-")),
+  ...[...lib.matchAll(/tauri_plugin_(\w+)::/g)].map(([, name]) => name!.replace(/_/g, "-")),
 ]);
 
 /** Whether the backend has `cmd` at all, arguments aside. */
 export function isKnownCommand(cmd: string): boolean {
   const plugin = cmd.match(/^plugin:([\w-]+)\|/);
-  if (plugin) return PLUGINS.has(plugin[1]);
+  if (plugin) return PLUGINS.has(plugin[1]!);
   return REGISTERED_COMMANDS.has(cmd) && COMMAND_SIGNATURES.has(cmd);
 }
 

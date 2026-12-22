@@ -51,7 +51,7 @@ const todo = (text: string, extra: Partial<NewTodo> = {}): NewTodo => ({
 async function idOf(text: string): Promise<number> {
   const found = (await openTodos()).filter((t) => t.text === text);
   expect(found).toHaveLength(1);
-  return found[0].id;
+  return found[0]!.id;
 }
 
 const todoInserts = () =>
@@ -77,7 +77,7 @@ describe("categories", () => {
 
   it("stores a blank category as none", async () => {
     await addTodo("a", "  ", null);
-    expect((await openTodos())[0].category_id).toBeNull();
+    expect((await openTodos())[0]!.category_id).toBeNull();
     expect(await listCategories()).toEqual([]);
   });
 
@@ -106,7 +106,7 @@ describe("categories", () => {
   it("allows a rename that only changes the case", async () => {
     await addTodo("a", "work", null);
     await updateCategory(1, "Work", "#6ea8fe");
-    expect((await listCategories())[0].name).toBe("Work");
+    expect((await listCategories())[0]!.name).toBe("Work");
   });
 });
 
@@ -160,7 +160,7 @@ describe("addTodos", () => {
         if (String(args.query).startsWith("INSERT INTO todos") && ++inserts === 2) {
           throw new Error("disk full");
         }
-        return handlers["plugin:sql|execute"](args);
+        return handlers["plugin:sql|execute"]!(args);
       },
     });
     await listen("purser://todos-changed", () => changes++);
@@ -225,8 +225,8 @@ describe("open and done", () => {
     }
     const done = await doneTodos();
     expect(done).toHaveLength(200);
-    expect(done[0].id).toBe(205);
-    expect(done[199].id).toBe(6);
+    expect(done[0]!.id).toBe(205);
+    expect(done[199]!.id).toBe(6);
   });
 
   it("deletes a todo", async () => {
@@ -247,30 +247,30 @@ describe("updates", () => {
 
   it("changes the text", async () => {
     await updateText(id, "b");
-    expect((await openTodos())[0].text).toBe("b");
+    expect((await openTodos())[0]!.text).toBe("b");
     expect(changes).toBe(1);
   });
 
   it("changes and clears the notes", async () => {
     await updateNotes(id, "new note");
-    expect((await openTodos())[0].notes).toBe("new note");
+    expect((await openTodos())[0]!.notes).toBe("new note");
     await updateNotes(id, "");
-    expect((await openTodos())[0].notes).toBeNull();
+    expect((await openTodos())[0]!.notes).toBeNull();
     expect(changes).toBe(2);
   });
 
   it("changes and clears the due date", async () => {
     const due = new Date(2026, 9, 12, 9).toISOString();
     await updateDue(id, due);
-    expect((await openTodos())[0].due_at).toBe(due);
+    expect((await openTodos())[0]!.due_at).toBe(due);
     await updateDue(id, null);
-    expect((await openTodos())[0].due_at).toBeNull();
+    expect((await openTodos())[0]!.due_at).toBeNull();
     expect(changes).toBe(2);
   });
 
   it("moves a todo to an existing or a new category", async () => {
     await updateTodoCategory(id, " work ");
-    expect((await openTodos())[0].category_name).toBe("Work");
+    expect((await openTodos())[0]!.category_name).toBe("Work");
     await updateTodoCategory(id, "Home");
     expect((await openTodos())[0]).toMatchObject({ category_id: 2, category_name: "Home" });
     expect(changes).toBe(2);
@@ -278,16 +278,16 @@ describe("updates", () => {
 
   it("removes the category for an empty name", async () => {
     await updateTodoCategory(id, null);
-    expect((await openTodos())[0].category_id).toBeNull();
+    expect((await openTodos())[0]!.category_id).toBeNull();
     await updateTodoCategory(id, "Work");
     await updateTodoCategory(id, "   ");
-    expect((await openTodos())[0].category_id).toBeNull();
+    expect((await openTodos())[0]!.category_id).toBeNull();
     expect(changes).toBe(3);
   });
 
   it("ignores a category name #tags can't reference", async () => {
     await updateTodoCategory(id, "two words");
-    expect((await openTodos())[0].category_name).toBe("Work");
+    expect((await openTodos())[0]!.category_name).toBe("Work");
     expect(await listCategories()).toHaveLength(1);
     expect(changes).toBe(0);
   });

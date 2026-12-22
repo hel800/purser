@@ -35,8 +35,8 @@ describe("parseSourceOutput", () => {
 
   it("keeps a plain date as the day alone, like a typed date without a time", () => {
     const { items } = parseSourceOutput('[{ "id": "a", "text": "x", "due": "2026-11-10" }]');
-    expect(items[0].dueAt).toBe("2026-11-10");
-    expect(parseSourceOutput('[{ "id": "a", "text": "x", "due": "2026-02-30" }]').items[0].dueAt).toBeNull();
+    expect(items[0]!.dueAt).toBe("2026-11-10");
+    expect(parseSourceOutput('[{ "id": "a", "text": "x", "due": "2026-02-30" }]').items[0]!.dueAt).toBeNull();
   });
 
   it("ignores a UTF-8 byte order mark", () => {

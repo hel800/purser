@@ -25,12 +25,13 @@ export function isValidCategoryName(name: string): boolean {
  * `isPastOnEntry`), so the preview can warn about a likely typo.
  */
 export function parseTodo(input: string): ParsedTodo & { duePast: boolean } {
-  let { text, notes } = splitNote(input);
+  const { text: textWithTags, notes } = splitNote(input);
+  let text = textWithTags;
 
   let category: string | null = null;
   const tagMatch = text.match(new RegExp(`#(${TAG_CHARS}+)`, "u"));
   if (tagMatch) {
-    category = tagMatch[1];
+    category = tagMatch[1]!;
     text = (text.slice(0, tagMatch.index) + text.slice(tagMatch.index! + tagMatch[0].length)).trim();
   }
 
@@ -123,7 +124,7 @@ export function isDayOnly(due: string): boolean {
 /** When a due date begins: its instant, or 00:00 (local time) of its day. */
 function dueStart(due: string): Date {
   const day = due.match(DAY_ONLY);
-  return day ? new Date(+day[1], +day[2] - 1, +day[3]) : new Date(due);
+  return day ? new Date(+day[1]!, +day[2]! - 1, +day[3]!) : new Date(due);
 }
 
 /** When a due date is over: its instant, or the end of its day. */

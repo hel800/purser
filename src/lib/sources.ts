@@ -87,7 +87,7 @@ function dueField(value: unknown): string | null {
 
 /** "2026-02-30" has the shape of a day but isn't one. */
 function isRealDay(day: string): boolean {
-  const [y, m, d] = day.split("-").map(Number);
+  const [y, m, d] = day.split("-").map(Number) as [number, number, number];
   const date = new Date(y, m - 1, d);
   return date.getFullYear() === y && date.getMonth() === m - 1 && date.getDate() === d;
 }
@@ -183,7 +183,7 @@ export function startSourceRefresh(events: SourceEvents): SourceRefresher {
     await Promise.all(due.map(run));
   }
 
-  refresh();
+  void refresh();
   return {
     refresh,
     stop: () => timers.forEach(clearInterval),

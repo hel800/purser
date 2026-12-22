@@ -18,7 +18,7 @@
 
   /** Hides About and hands focus back to the window that opened it. */
   function close() {
-    invoke("close_about");
+    void invoke("close_about");
   }
 
   function onKeydown(e: KeyboardEvent) {

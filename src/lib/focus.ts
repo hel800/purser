@@ -7,13 +7,15 @@ const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), [tabin
  */
 export function keepTabInside(e: KeyboardEvent): void {
   const focusables = Array.from(document.querySelectorAll<HTMLElement>(FOCUSABLE));
-  if (focusables.length === 0) return;
+  const first = focusables[0];
+  const last = focusables[focusables.length - 1];
+  if (!first || !last) return;
   const active = document.activeElement as HTMLElement | null;
-  if (e.shiftKey && active === focusables[0]) {
+  if (e.shiftKey && active === first) {
     e.preventDefault();
-    focusables[focusables.length - 1].focus();
-  } else if (!e.shiftKey && active === focusables[focusables.length - 1]) {
+    last.focus();
+  } else if (!e.shiftKey && active === last) {
     e.preventDefault();
-    focusables[0].focus();
+    first.focus();
   }
 }

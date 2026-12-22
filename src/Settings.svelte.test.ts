@@ -31,7 +31,7 @@ async function renderSettings(handlers: Record<string, IpcHandler> = {}, stored:
   await screen.findByText(stored.quickAddPretty);
 }
 
-const checkbox = (label: string) => screen.getByLabelText(label, { exact: false }) as HTMLInputElement;
+const checkbox = (label: string) => screen.getByLabelText<HTMLInputElement>(label, { exact: false });
 
 beforeEach(() => {
   freezeAt(new Date(2026, 9, 16, 9, 30));
@@ -132,13 +132,13 @@ describe("Settings", () => {
     expect(argsOf(calls, "close_settings")).toHaveLength(2);
     expect(argsOf(calls, "end_capture")).toHaveLength(0);
 
-    await fireEvent.click(screen.getAllByTitle("Change shortcut")[0]);
+    await fireEvent.click(screen.getAllByTitle("Change shortcut")[0]!);
     // Esc ends the recording, not the window
     await fireEvent.keyDown(window, { key: "Escape" });
     expect(argsOf(calls, "end_capture")).toHaveLength(1);
     expect(argsOf(calls, "close_settings")).toHaveLength(2);
 
-    await fireEvent.click(screen.getAllByTitle("Change shortcut")[1]);
+    await fireEvent.click(screen.getAllByTitle("Change shortcut")[1]!);
     await fireEvent.click(screen.getByTitle("Close (Esc)"));
     expect(argsOf(calls, "end_capture")).toHaveLength(2);
     expect(argsOf(calls, "close_settings")).toHaveLength(3);
@@ -146,7 +146,7 @@ describe("Settings", () => {
 
   it("records a global shortcut", async () => {
     await renderSettings();
-    await fireEvent.click(screen.getAllByTitle("Change shortcut")[1]);
+    await fireEvent.click(screen.getAllByTitle("Change shortcut")[1]!);
     expect(argsOf(calls, "begin_capture")).toHaveLength(1);
     await fireEvent.keyDown(window, { key: "M", code: "KeyM", keyCode: 77, ctrlKey: true, altKey: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([{ id: "list", shortcut: "ctrl+alt+m" }]);
@@ -155,7 +155,7 @@ describe("Settings", () => {
   it("keeps Tab inside the window", async () => {
     await renderSettings();
     const focusables = [...document.querySelectorAll<HTMLElement>("button:not([disabled]), input:not([disabled])")];
-    focusables[focusables.length - 1].focus();
+    focusables[focusables.length - 1]!.focus();
     await fireEvent.keyDown(window, { key: "Tab" });
     expect(document.activeElement).toBe(focusables[0]);
     await fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
@@ -167,7 +167,7 @@ describe("Settings: data sources", () => {
   it("says when none are configured", async () => {
     await renderSettings();
     expect(await screen.findByText(/None configured/)).toBeTruthy();
-    expect((screen.getByText("Refresh now") as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByText<HTMLButtonElement>("Refresh now").disabled).toBe(true);
   });
 
   it("lists the sources with their last sync", async () => {

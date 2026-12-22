@@ -27,7 +27,7 @@ beforeEach(async () => {
   await addTodo("seed", "Work", null);
   await addTodo("seed", "Workshop", null);
   render(QuickAdd);
-  input = screen.getByPlaceholderText("pay rent friday 5pm #finance") as HTMLTextAreaElement;
+  input = screen.getByPlaceholderText<HTMLTextAreaElement>("pay rent friday 5pm #finance");
   // categories load on mount
   await waitFor(() => expect(argsOf(calls, "plugin:sql|select").length).toBeGreaterThan(0));
 });

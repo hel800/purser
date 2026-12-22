@@ -38,20 +38,19 @@
   /** Today at 17:00, as a due date shows it with the current settings (it
    *  follows them: formatDue reads the clock and language setting). */
   const example = $derived.by(() => {
-    const at = new Date(today);
-    at.setHours(17, 0, 0, 0);
+    const at = new Date(today.getFullYear(), today.getMonth(), today.getDate(), 17);
     return formatDue(at.toISOString());
   });
 
   onMount(() => {
     const unlisteners: UnlistenFn[] = [];
-    initSettings();
-    reload();
+    void initSettings();
+    void reload();
     // hidden, never destroyed: what may have changed meanwhile is read again
     // each time the window comes up (Start with Windows, sources.json)
-    listen("purser://dialog-shown", reload).then((fn) => unlisteners.push(fn));
+    void listen("purser://dialog-shown", reload).then((fn) => unlisteners.push(fn));
     // a source sync writes the todos
-    listen("purser://todos-changed", loadSyncTimes).then((fn) => unlisteners.push(fn));
+    void listen("purser://todos-changed", loadSyncTimes).then((fn) => unlisteners.push(fn));
     return () => unlisteners.forEach((fn) => fn());
   });
 
@@ -113,12 +112,12 @@
 
   /** The popup runs the sources (it is always loaded); it refreshes them now. */
   function refreshSources() {
-    emit("purser://refresh-sources");
+    void emit("purser://refresh-sources");
   }
 
   function close() {
     editor?.cancelRecording();
-    invoke("close_settings");
+    void invoke("close_settings");
   }
 
   function onKeydown(e: KeyboardEvent) {
@@ -206,11 +205,12 @@
         <p class="note">None configured. Items from Jira or other systems show up as read-only todos.</p>
       {:else}
         {#each sources as source (source.id)}
+          {@const syncedAt = syncTimes[source.id]}
           <div class="source">
             <span class="source-id">{source.id}</span>
             <span class="aside">#{source.category} · every {source.refreshMinutes} min</span>
             <span class="synced">
-              {syncTimes[source.id] ? `synced ${formatSyncTime(syncTimes[source.id])}` : "not synced yet"}
+              {syncedAt ? `synced ${formatSyncTime(syncedAt)}` : "not synced yet"}
             </span>
           </div>
         {/each}

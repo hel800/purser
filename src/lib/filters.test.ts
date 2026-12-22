@@ -74,7 +74,7 @@ describe("category filter", () => {
 describe("due filter", () => {
   it("cycles through DUE_CYCLE and wraps", () => {
     expect(nextDue("all")).toBe("today");
-    expect(nextDue(DUE_CYCLE[DUE_CYCLE.length - 1])).toBe("all");
+    expect(nextDue(DUE_CYCLE[DUE_CYCLE.length - 1]!)).toBe("all");
   });
 
   it.each([
@@ -102,7 +102,7 @@ describe("groupByCategory", () => {
       [null, "No category", [2]],
       [2, "home", [4]],
     ]);
-    expect(groups[0].color).toBe("#6ea8fe");
+    expect(groups[0]!.color).toBe("#6ea8fe");
     expect(groupByCategory([])).toEqual([]);
   });
 });
