@@ -291,7 +291,7 @@ there, so the components stay thin. Rust unit tests live in `src-tauri/src/tests
 `cargo test --lib --manifest-path src-tauri/Cargo.toml`, one test with
 `… -- read_settings_file`. CI measures their coverage on Linux with
 [`cargo llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) and shows it in
-the job summary; there is no threshold yet. Date tests run in `Europe/Berlin`
+the job summary; it fails below 25% of lines. Date tests run in `Europe/Berlin`
 (set in `vitest.config.ts`) with the clock frozen at Sun 11 Oct 2026 13:02:05 via
 `freezeAt`, so results do not depend on the machine's zone or the weekday.
 

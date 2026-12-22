@@ -121,13 +121,15 @@ jobs:
         if: runner.os != 'Linux'
         run: cargo test --lib --manifest-path src-tauri/Cargo.toml --locked
 
-      # runs the same tests, so Linux needs no separate `cargo test`
+      # runs the same tests, so Linux needs no separate `cargo test`. The floor
+      # is low because most of lib.rs is window, tray and dialog glue
       - name: cargo test (coverage)
         if: runner.os == 'Linux'
         run: |
           cargo llvm-cov --lib --manifest-path src-tauri/Cargo.toml --locked --html
           cargo llvm-cov report --manifest-path src-tauri/Cargo.toml \
-            --json --summary-only --output-path src-tauri/target/llvm-cov/summary.json
+            --json --summary-only --output-path src-tauri/target/llvm-cov/summary.json \
+            --fail-under-lines 25
 
       - name: coverage summary
         if: always() && hashFiles('src-tauri/target/llvm-cov/summary.json') != ''
