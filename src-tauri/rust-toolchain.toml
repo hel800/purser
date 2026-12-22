@@ -1,0 +1,7 @@
+# The one place that sets the Rust version, for CI and local builds. rustup
+# looks this file up from the current directory, so run cargo inside src-tauri:
+# `--manifest-path` from the repo root would use your default toolchain.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

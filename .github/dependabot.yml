@@ -30,3 +30,9 @@ updates:
     groups:
       cargo-minor-patch:
         update-types: ["minor", "patch"]
+
+  # the version pinned in rust-toolchain.toml
+  - package-ecosystem: rust-toolchain
+    directory: /src-tauri
+    schedule:
+      interval: weekly
