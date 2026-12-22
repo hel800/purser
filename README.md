@@ -254,7 +254,11 @@ npm run coverage       # the same, with the coverage report and the 90% gate
 npm run tauri build    # produce NSIS installer (Windows)
 ```
 
-Requires Rust (MSVC toolchain on Windows) and Node (CI uses Node 24; the tests need `node:sqlite`).
+Requires Rust via [rustup](https://rustup.rs) (MSVC toolchain on Windows) and
+Node. CI uses exactly the versions pinned in `src-tauri/rust-toolchain.toml` and
+`.nvmrc`. rustup installs the pinned Rust version by itself when you run cargo
+in `src-tauri`. Any Node version that `package.json` allows works locally; the
+tests need `node:sqlite`. Dependabot proposes Rust updates; bump `.nvmrc` by hand.
 
 Main only takes pull requests, and every pull request must pass the `CI`
 workflow before it can be merged. It runs on Windows and Linux:
@@ -263,15 +267,15 @@ workflow before it can be merged. It runs on Windows and Linux:
 npm run check
 npm run build
 npm run coverage
-cargo fmt --manifest-path src-tauri/Cargo.toml --check
-cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets --locked -- -D warnings
-cargo build --manifest-path src-tauri/Cargo.toml --locked
-cargo test --lib --manifest-path src-tauri/Cargo.toml --locked
+cd src-tauri           # so that cargo uses the pinned Rust version
+cargo fmt --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo build --locked
+cargo test --lib --locked
 ```
 
-Run `cargo fmt --manifest-path src-tauri/Cargo.toml` before committing; clippy
-warnings are errors in CI. The installer is only built by the `release`
-workflow (see below).
+Run `cargo fmt` in `src-tauri` before committing; clippy warnings are errors in
+CI. The installer is only built by the `release` workflow (see below).
 
 **Tests.** Frontend tests sit next to the file they cover
 (`src/lib/parse.test.ts` tests `src/lib/parse.ts`) and run with vitest:
@@ -288,7 +292,7 @@ against Node's built-in SQLite with the schema from `src-tauri/migrations/`.
 below 90%; CI runs it and shows the totals in the job summary. Keep the pure
 decisions (key mapping, completion, filters) in `src/lib/` and test them
 there, so the components stay thin. Rust unit tests live in `src-tauri/src/tests.rs`:
-`cargo test --lib --manifest-path src-tauri/Cargo.toml`, one test with
+`cargo test --lib` in `src-tauri`, one test with
 `… -- read_settings_file`. Date tests run in `Europe/Berlin` (set in
 `vitest.config.ts`) with the clock frozen at Sun 11 Oct 2026 13:02:05 via
 `freezeAt`, so results do not depend on the machine's zone or the weekday.
