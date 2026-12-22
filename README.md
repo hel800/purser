@@ -249,6 +249,7 @@ running instance.
 npm install
 npm run tauri dev      # run with hot reload
 npm run check          # svelte-check: type-check .svelte and .ts files; warnings fail too
+npm run lint           # eslint: unused code, floating promises, Svelte pitfalls
 npm test               # vitest: unit and component tests (src/**/*.test.ts)
 npm run coverage       # the same, with the coverage report and the 90% gate
 npm run tauri build    # produce NSIS installer (Windows)
@@ -261,6 +262,7 @@ workflow before it can be merged. It runs on Windows and Linux:
 
 ```
 npm run check
+npm run lint
 npm run build
 npm run coverage
 cargo fmt --manifest-path src-tauri/Cargo.toml --check

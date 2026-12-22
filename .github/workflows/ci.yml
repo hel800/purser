@@ -1,5 +1,5 @@
-# Fast gate for pull requests: frontend build + svelte-check, rustfmt, clippy
-# and a plain cargo build on Windows (the shipped platform) and Linux. The
+# Fast gate for pull requests: frontend build, svelte-check + eslint, rustfmt,
+# clippy and a plain cargo build on Windows (the shipped platform) and Linux. The
 # installer and updater artifacts are only built by the `release` workflow.
 #
 # `tauri::generate_context!` embeds ../dist at compile time, so every Rust
@@ -38,6 +38,9 @@ jobs:
 
       - name: svelte-check
         run: npm run check
+
+      - name: eslint
+        run: npm run lint
 
       - name: vite build
         run: npm run build
