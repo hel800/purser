@@ -248,7 +248,7 @@ running instance.
 ```
 npm install
 npm run tauri dev      # run with hot reload
-npm run check          # svelte-check: type-check .svelte and .ts files
+npm run check          # svelte-check: type-check .svelte and .ts files; warnings fail too
 npm test               # vitest: unit and component tests (src/**/*.test.ts)
 npm run coverage       # the same, with the coverage report and the 90% gate
 npm run tauri build    # produce NSIS installer (Windows)
