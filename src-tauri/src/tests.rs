@@ -209,6 +209,14 @@ fn read_import_file_rejects_other_extensions() {
 }
 
 #[test]
+fn read_import_file_reports_a_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(read_import_file(&dir.path().join("gone.txt"))
+        .unwrap_err()
+        .starts_with("the file can't be read ("));
+}
+
+#[test]
 fn read_import_file_rejects_the_invalid_samples() {
     assert_eq!(
         read_import_file(&sample("invalid/empty.txt")).unwrap_err(),
