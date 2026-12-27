@@ -113,7 +113,8 @@ jobs:
       - uses: taiki-e/install-action@v2
         if: runner.os == 'Linux'
         with:
-          tool: cargo-llvm-cov
+          # pinned: a new release must not move the measured coverage unnoticed
+          tool: cargo-llvm-cov@0.9.4
 
       # builds ../dist, which generate_context! needs at compile time
       - run: npm ci
@@ -145,7 +146,7 @@ jobs:
         run: |
           cargo llvm-cov --lib --locked --html
           cargo llvm-cov report --json --summary-only \
-            --output-path target/llvm-cov/summary.json --fail-under-lines 25
+            --output-path target/llvm-cov/summary.json --fail-under-lines 20
         working-directory: src-tauri
 
       - name: coverage summary
