@@ -96,8 +96,7 @@
         <kbd>{row.pretty()}</kbd>
       {/if}
       <button
-        class="pen"
-        class:cancel={recording === row.id}
+        class={["pen", { cancel: recording === row.id }]}
         title={recording === row.id ? "Cancel recording (Esc)" : "Change shortcut"}
         onclick={() => (recording === row.id ? cancelRecording() : startRecord(row.id))}
       >

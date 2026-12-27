@@ -249,10 +249,10 @@
 <main>
   <header>
     <Logo size={20} menu />
-    <button class="tab" class:active={view === "open"} onclick={() => switchView("open")}>
+    <button class={["tab", { active: view === "open" }]} onclick={() => switchView("open")}>
       Open
     </button>
-    <button class="tab" class:active={view === "done"} onclick={() => switchView("done")}>
+    <button class={["tab", { active: view === "done" }]} onclick={() => switchView("done")}>
       Done
     </button>
     <button
@@ -306,7 +306,7 @@
             </h2>
           {/if}
           {#each group.todos as todo (todo.id)}
-            {@const status = view === "open" ? dueStatus(todo.due_at) : null}
+            {const status = $derived(view === "open" ? dueStatus(todo.due_at) : null)}
             <div class="todo">
               <div class="row">
                 {#if isReadOnly(todo)}
@@ -324,9 +324,9 @@
                     {view === "done" ? "✓" : "○"}
                   </button>
                 {/if}
-                <span class="text" class:readonly={isReadOnly(todo)}>{todo.text}</span>
+                <span class={["text", { readonly: isReadOnly(todo) }]}>{todo.text}</span>
                 {#if todo.due_at}
-                  <span class="due" class:overdue={status === "overdue"} class:soon={status === "soon"}>
+                  <span class={["due", { overdue: status === "overdue", soon: status === "soon" }]}>
                     {formatDue(todo.due_at)}
                     <!-- printouts can't rely on color: spell the urgency out -->
                     {#if status === "overdue"}
