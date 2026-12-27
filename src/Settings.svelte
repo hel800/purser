@@ -143,7 +143,7 @@
   <div class="sheet">
     <section>
       <h2>General</h2>
-      <label class="option" class:off={!autostart.editable}>
+      <label class={["option", { off: !autostart.editable }]}>
         <input
           type="checkbox"
           checked={autostart.enabled}
@@ -205,7 +205,7 @@
         <p class="note">None configured. Items from Jira or other systems show up as read-only todos.</p>
       {:else}
         {#each sources as source (source.id)}
-          {@const syncedAt = syncTimes[source.id]}
+          {const syncedAt = $derived(syncTimes[source.id])}
           <div class="source">
             <span class="source-id">{source.id}</span>
             <span class="aside">#{source.category} · every {source.refreshMinutes} min</span>
