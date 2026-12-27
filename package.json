@@ -11,7 +11,8 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
-    "check": "svelte-check --tsconfig ./tsconfig.json",
+    "check": "svelte-check --tsconfig ./tsconfig.json --fail-on-warnings",
+    "lint": "eslint src --max-warnings 0",
     "test": "vitest run",
     "test:watch": "vitest",
     "coverage": "vitest run --coverage",
@@ -28,10 +29,13 @@
     "@tauri-apps/cli": "^2",
     "@testing-library/svelte": "^5.4.2",
     "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "eslint-plugin-svelte": "^3.24.1",
     "jsdom": "^31.3.0",
     "svelte": "^5",
     "svelte-check": "^4.8.1",
     "typescript": "^5",
+    "typescript-eslint": "^8.77.0",
     "vite": "^8",
     "vitest": "^5.1.0"
   }

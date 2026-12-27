@@ -15,7 +15,7 @@ class StubResizeObserver {
     observers.delete(this);
   }
   notify() {
-    this.callback([], this as unknown as ResizeObserver);
+    this.callback([], this);
   }
 }
 

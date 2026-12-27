@@ -243,13 +243,13 @@
   onMount(() => {
     // settings first: the startup check must see autoUpdateCheck, and once
     // they have loaded the backend's setup() is done and can answer it
-    initSettings().then(() => lookForUpdate());
-    reload();
+    void initSettings().then(() => lookForUpdate());
+    void reload();
     // retried after a minute and after ten, since at login the network is
     // often not up yet — then daily while the tray app runs
     const updateRetries = UPDATE_RETRY_DELAYS_MS.map((ms) =>
       setTimeout(() => {
-        if (!updatePhase) lookForUpdate();
+        if (!updatePhase) void lookForUpdate();
       }, ms)
     );
     const updateTimer = setInterval(() => lookForUpdate(), UPDATE_CHECK_INTERVAL_MS);
@@ -264,9 +264,9 @@
       // manual check arriving right behind this event (tray "Check for
       // updates…" on a hidden popup) counts as that check instead of a second one
       setTimeout(() => {
-        if (shouldCheckOnShow(updatePhase, lastUpdateCheck, Date.now())) lookForUpdate();
+        if (shouldCheckOnShow(updatePhase, lastUpdateCheck, Date.now())) void lookForUpdate();
       }, 1000);
-      sources?.refresh(SOURCE_REFRESH_ON_SHOW_MS);
+      void sources?.refresh(SOURCE_REFRESH_ON_SHOW_MS);
       const state = e.payload;
       const nextView = state?.view ?? "open";
       const data = nextView === "open" ? await openTodos() : await doneTodos();
@@ -285,7 +285,7 @@
     // Settings → Refresh now
     const unlistenRefreshSources = listen("purser://refresh-sources", () => sources?.refresh());
     // sources run here too, for the same reason; a hidden popup reloads on show anyway
-    sourceSyncTimes().then((times) => (syncTimes = times));
+    void sourceSyncTimes().then((times) => (syncTimes = times));
     sources = startSourceRefresh({
       onSynced: async (id, result) => {
         delete sourceErrors[id];
@@ -305,17 +305,17 @@
       clearInterval(updateTimer);
       clearTimeout(upToDateTimer);
       updateRetries.forEach(clearTimeout);
-      unlistenCheck.then((f) => f());
-      unlisten.then((f) => f());
-      unlistenImport.then((f) => f());
-      unlistenRefreshSources.then((f) => f());
+      void unlistenCheck.then((f) => f());
+      void unlisten.then((f) => f());
+      void unlistenImport.then((f) => f());
+      void unlistenRefreshSources.then((f) => f());
     };
   });
 
   // flat index across groups follows the todos array order because
   // grouping preserves the SQL sort (category, then due date)
   let flat = $derived(groups.flatMap((g) => g.todos));
-  let selectedTodo = $derived(flat[selected] as Todo | undefined);
+  let selectedTodo = $derived(flat[selected]);
   let selectedReadOnly = $derived(selectedTodo !== undefined && isReadOnly(selectedTodo));
 
   // moving the selection to another todo auto-hides an open notes panel
@@ -358,25 +358,25 @@
   /** O, or a click on a mirrored todo's lock: opens the todo's link, if it has one. */
   function openLink(todo: Todo) {
     const link = todoLink(todo);
-    if (link) openUrl(link);
+    if (link) void openUrl(link);
   }
 
   function openAbout() {
-    invoke("open_about");
+    void invoke("open_about");
   }
 
   function openHelp() {
-    invoke("open_help");
+    void invoke("open_help");
   }
 
   function openSettings() {
-    invoke("open_settings");
+    void invoke("open_settings");
   }
 
   /** Same as tray → Import todos…; the file dialog takes focus, so the
    *  popup hides and comes back with the summary once the import is done. */
   function openImport() {
-    invoke("open_import");
+    void invoke("open_import");
   }
 
   async function switchView(v: View) {
@@ -415,7 +415,7 @@
     if (leaving) return;
     selected = idx;
     // fresh list for suggestions (quick-add may have added categories)
-    listCategories().then((c) => (allCategories = c));
+    void listCategories().then((c) => (allCategories = c));
     catMenu = { id: todo.id };
     catMenuActive = 0;
     catMenuValue = "";
@@ -513,7 +513,7 @@
   function startCatEdit(group: Group) {
     if (!group.id || catEdit) return;
     // fresh list for duplicate detection (quick-add may have added categories)
-    listCategories().then((c) => (allCategories = c));
+    void listCategories().then((c) => (allCategories = c));
     catEdit = { id: group.id, name: group.category, color: group.color ?? "#6ea8fe" };
   }
 
@@ -689,7 +689,7 @@
         break;
       case "fullView":
         // swap to the full-size view, keeping view and filters
-        invoke("open_list", { state: { view, catFilter, dueFilter } satisfies ViewState });
+        void invoke("open_list", { state: { view, catFilter, dueFilter } satisfies ViewState });
         break;
       case "installUpdate":
         await startUpdate();
@@ -872,7 +872,7 @@
               onclick={(e) => {
                 e.stopPropagation();
                 selected = idx;
-                toggleSelected();
+                void toggleSelected();
               }}
             >
               {#if leaving?.id === todo.id}
@@ -991,7 +991,7 @@
                       title="Open in browser"
                       onclick={(e) => {
                         e.stopPropagation();
-                        openUrl(part.value);
+                        void openUrl(part.value);
                       }}>{part.value}</button
                     >
                   {:else}{part.value}{/if}
