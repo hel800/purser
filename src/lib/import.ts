@@ -56,7 +56,7 @@ export function parseImportLine(raw: string): ParsedTodo | null {
   let noteTag: string | null = null;
   const trailing = notes?.match(TRAILING_TAG);
   if (notes && trailing && !HAS_TAG.test(title)) {
-    noteTag = trailing[1];
+    noteTag = trailing[1]!;
     notes = notes.slice(0, trailing.index).trim();
   }
 
@@ -94,7 +94,7 @@ function detectDelimiter(content: string): string {
   for (const ch of content) {
     if (ch === '"') quoted = !quoted;
     else if (!quoted && (ch === "\n" || ch === "\r")) break;
-    else if (!quoted && ch in counts) counts[ch]++;
+    else if (!quoted && ch in counts) counts[ch]!++;
   }
   return Object.entries(counts).reduce((a, b) => (b[1] > a[1] ? b : a))[0];
 }
@@ -156,14 +156,14 @@ function parseJiraDate(value: string): string | null {
   let m = value.match(/^(\d{4})-(\p{L}{3})-(\d{1,2})(?:\s+(\d{1,2}):(\d{2}))?/u);
   let year: number, month: string, day: number, hour = 0, minute = 0;
   if (m) {
-    [year, month, day] = [+m[1], m[2], +m[3]];
-    if (m[4]) [hour, minute] = [+m[4], +m[5]];
+    [year, month, day] = [+m[1]!, m[2]!, +m[3]!];
+    if (m[4]) [hour, minute] = [+m[4], +m[5]!];
   } else {
     m = value.match(/^(\d{1,2})\/(\p{L}{3})\/(\d{2}|\d{4})(?:\s+(\d{1,2}):(\d{2})(?:\s*([AP]M))?)?/iu);
     if (!m) return parseDueDate(value);
-    [day, month, year] = [+m[1], m[2], m[3].length === 2 ? 2000 + +m[3] : +m[3]];
+    [day, month, year] = [+m[1]!, m[2]!, m[3]!.length === 2 ? 2000 + +m[3]! : +m[3]!];
     if (m[4]) {
-      [hour, minute] = [+m[4] % (m[6] ? 12 : 24), +m[5]];
+      [hour, minute] = [+m[4] % (m[6] ? 12 : 24), +m[5]!];
       if (m[6]?.toUpperCase() === "PM") hour += 12;
     }
   }
@@ -235,7 +235,7 @@ function parseCsv(content: string): ImportResult {
   // only delimiters and whitespace: the backend's emptiness check passes
   // such a file, but no row survives
   if (rows.length === 0) return { items: [], skipped: 0 };
-  const header = rows[0].map((h) => h.toLowerCase());
+  const header = rows[0]!.map((h) => h.toLowerCase());
   if (header.includes("issue key") && header.includes("summary")) {
     return parseJiraRows(header, rows.slice(1));
   }

@@ -19,7 +19,7 @@ const todo = (id: number, category: { id: number; name: string } | null): Todo =
 });
 
 const TODOS = [todo(1, { id: 7, name: "Work" }), todo(2, null)];
-const menuItems = () => [...document.querySelectorAll(".fmenu-item")].map((b) => b.textContent!.trim());
+const menuItems = () => [...document.querySelectorAll(".fmenu-item")].map((b) => b.textContent.trim());
 
 describe("FilterBar", () => {
   it("picks a category from the dropdown and clears it with ✕", async () => {

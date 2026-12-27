@@ -1,5 +1,5 @@
-# Fast gate for pull requests: frontend build + svelte-check, rustfmt, clippy
-# and a plain cargo build on Windows (the shipped platform) and Linux. The
+# Fast gate for pull requests: frontend build, svelte-check + eslint, rustfmt,
+# clippy and a plain cargo build on Windows (the shipped platform) and Linux. The
 # installer and updater artifacts are only built by the `release` workflow.
 #
 # `tauri::generate_context!` embeds ../dist at compile time, so every Rust
@@ -39,6 +39,9 @@ jobs:
 
       - name: svelte-check
         run: npm run check
+
+      - name: eslint
+        run: npm run lint
 
       - name: vite build
         run: npm run build
@@ -96,9 +99,22 @@ jobs:
         run: rustup toolchain install
         working-directory: src-tauri
 
+      # cargo llvm-cov needs them; only the coverage run does, so they are not
+      # in rust-toolchain.toml
+      - name: Install llvm-tools
+        if: runner.os == 'Linux'
+        run: rustup component add llvm-tools
+        working-directory: src-tauri
+
       - uses: swatinem/rust-cache@v2
         with:
           workspaces: src-tauri
+
+      - uses: taiki-e/install-action@v2
+        if: runner.os == 'Linux'
+        with:
+          # pinned: a new release must not move the measured coverage unnoticed
+          tool: cargo-llvm-cov@0.9.4
 
       # builds ../dist, which generate_context! needs at compile time
       - run: npm ci
@@ -119,5 +135,32 @@ jobs:
       # --lib: main.rs has no tests and there are no doctests, so this skips
       # linking a second Tauri binary (slow on the Windows runner)
       - name: cargo test
+        if: runner.os != 'Linux'
         run: cargo test --lib --locked
         working-directory: src-tauri
+
+      # runs the same tests, so Linux needs no separate `cargo test`. The floor
+      # is low because most of lib.rs is window, tray and dialog glue
+      - name: cargo test (coverage)
+        if: runner.os == 'Linux'
+        run: |
+          cargo llvm-cov --lib --locked --html
+          cargo llvm-cov report --json --summary-only \
+            --output-path target/llvm-cov/summary.json --fail-under-lines 20
+        working-directory: src-tauri
+
+      - name: coverage summary
+        if: always() && hashFiles('src-tauri/target/llvm-cov/summary.json') != ''
+        run: |
+          node -e '
+            const { totals } = require("./src-tauri/target/llvm-cov/summary.json").data[0];
+            const rows = ["lines", "functions", "regions"]
+              .map((m) => `| ${m} | ${totals[m].percent.toFixed(2)}% | ${totals[m].covered}/${totals[m].count} |`);
+            console.log(["### Rust coverage", "", "| Metric | % | Covered |", "|---|---|---|", ...rows].join("\n"));
+          ' >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v7
+        if: always() && hashFiles('src-tauri/target/llvm-cov/summary.json') != ''
+        with:
+          name: coverage-rust
+          path: src-tauri/target/llvm-cov/

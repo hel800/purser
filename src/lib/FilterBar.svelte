@@ -45,8 +45,7 @@
 <div class="filterbar">
   <span class="filterwrap">
     <button
-      class="filter"
-      class:active={catFilter !== null}
+      class={["filter", { active: catFilter !== null }]}
       title="Category filter (T cycles)"
       onclick={() => (menu = menu === "cat" ? null : "cat")}
     >
@@ -55,7 +54,7 @@
       {/if}
       {catFilterInfo.label}
       {#if catFilter !== null}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <span
           class="pill-x"
           role="button"
@@ -73,8 +72,8 @@
     {#if menu === "cat"}
       <div class="fmenu">
         {#each catCycle as c (c ?? "all")}
-          {@const info = categoryInfo(todos, c)}
-          <button class="fmenu-item" class:sel={catFilter === c} onclick={() => pickCat(c)}>
+          {const info = $derived(categoryInfo(todos, c))}
+          <button class={["fmenu-item", { sel: catFilter === c }]} onclick={() => pickCat(c)}>
             {#if info.color}
               <span class="dot" style:background={info.color}></span>
             {/if}
@@ -86,14 +85,13 @@
   </span>
   <span class="filterwrap">
     <button
-      class="filter"
-      class:active={dueFilter !== "all"}
+      class={["filter", { active: dueFilter !== "all" }]}
       title="Due-date filter (F cycles)"
       onclick={() => (menu = menu === "due" ? null : "due")}
     >
       {DUE_LABELS[dueFilter]}
       {#if dueFilter !== "all"}
-        <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
+        <!-- svelte-ignore a11y_click_events_have_key_events -->
         <span
           class="pill-x"
           role="button"
@@ -111,7 +109,7 @@
     {#if menu === "due"}
       <div class="fmenu">
         {#each DUE_CYCLE as d (d)}
-          <button class="fmenu-item" class:sel={dueFilter === d} onclick={() => pickDue(d)}>
+          <button class={["fmenu-item", { sel: dueFilter === d }]} onclick={() => pickDue(d)}>
             {DUE_LABELS[d]}
           </button>
         {/each}

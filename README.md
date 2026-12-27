@@ -248,7 +248,8 @@ running instance.
 ```
 npm install
 npm run tauri dev      # run with hot reload
-npm run check          # svelte-check: type-check .svelte and .ts files
+npm run check          # svelte-check: type-check .svelte and .ts files; warnings fail too
+npm run lint           # eslint: unused code, floating promises, Svelte pitfalls
 npm test               # vitest: unit and component tests (src/**/*.test.ts)
 npm run coverage       # the same, with the coverage report and the 90% gate
 npm run tauri build    # produce NSIS installer (Windows)
@@ -265,6 +266,7 @@ workflow before it can be merged. It runs on Windows and Linux:
 
 ```
 npm run check
+npm run lint
 npm run build
 npm run coverage
 cd src-tauri           # so that cargo uses the pinned Rust version
@@ -293,8 +295,10 @@ below 90%; CI runs it and shows the totals in the job summary. Keep the pure
 decisions (key mapping, completion, filters) in `src/lib/` and test them
 there, so the components stay thin. Rust unit tests live in `src-tauri/src/tests.rs`:
 `cargo test --lib` in `src-tauri`, one test with
-`… -- read_settings_file`. Date tests run in `Europe/Berlin` (set in
-`vitest.config.ts`) with the clock frozen at Sun 11 Oct 2026 13:02:05 via
+`… -- read_settings_file`. CI measures their coverage on Linux with
+[`cargo llvm-cov`](https://github.com/taiki-e/cargo-llvm-cov) and shows it in
+the job summary; it fails below 20% of lines. Date tests run in `Europe/Berlin`
+(set in `vitest.config.ts`) with the clock frozen at Sun 11 Oct 2026 13:02:05 via
 `freezeAt`, so results do not depend on the machine's zone or the weekday.
 
 ### Releasing

@@ -49,7 +49,7 @@ describe("syncSourceItems", () => {
       source_id: "jira",
       external_id: "XY-1",
     });
-    expect(isReadOnly(todos[0])).toBe(true);
+    expect(isReadOnly(todos[0]!)).toBe(true);
 
     const again = await syncSourceItems("jira", "jira", [item("XY-1")]);
     expect(again.firstSync).toBe(false);
@@ -57,7 +57,7 @@ describe("syncSourceItems", () => {
 
   it("updates known items but keeps the category the user gave them", async () => {
     await syncSourceItems("jira", "jira", [item("XY-1", "first", { notes: "old" })]);
-    const [todo] = await openTodos();
+    const todo = (await openTodos())[0]!;
     await updateTodoCategory(todo.id, "work");
 
     await syncSourceItems("jira", "jira", [
@@ -133,7 +133,7 @@ describe("removeOtherSources", () => {
 describe("mirrored todos are read-only", () => {
   it("ignores text, due date, notes, done state and deletion but allows the category", async () => {
     await syncSourceItems("jira", "jira", [item("XY-1", "original", { notes: "note", dueAt: "2026-11-10" })]);
-    const [todo] = await openTodos();
+    const todo = (await openTodos())[0]!;
 
     await markDone(todo.id);
     await updateText(todo.id, "changed");
@@ -141,7 +141,7 @@ describe("mirrored todos are read-only", () => {
     await updateNotes(todo.id, "changed");
     await deleteTodo(todo.id);
 
-    const [unchanged] = await openTodos();
+    const unchanged = (await openTodos())[0]!;
     expect(unchanged).toMatchObject({
       text: "original",
       due_at: "2026-11-10",
@@ -151,7 +151,7 @@ describe("mirrored todos are read-only", () => {
     expect(await doneTodos()).toHaveLength(0);
 
     await updateTodoCategory(unchanged.id, "work");
-    expect((await openTodos())[0].category_name).toBe("work");
+    expect((await openTodos())[0]!.category_name).toBe("work");
   });
 
   it("keeps mirrored items out of import duplicate detection", async () => {
