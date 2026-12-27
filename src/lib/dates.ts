@@ -38,7 +38,7 @@ const NOT_BEFORE_WORD = "(?![\\p{L}\\p{N}])";
  */
 function atWordStart(parser: Parser): Parser {
   return {
-    pattern: parser.pattern,
+    pattern: (context) => parser.pattern(context),
     extract: (context, match) => {
       const before = context.text.slice(0, match.index);
       return /[\p{L}\p{N}]$/u.test(before) ? null : parser.extract(context, match);
@@ -214,8 +214,8 @@ function monthPartParser(parts: Record<string, MonthPart>, months: Record<string
         "iu"
       ),
     extract: (context, match) => {
-      const part = parts[match[1].toLowerCase().replace(/\s+/g, " ")];
-      const month = months[match[2].toLowerCase()];
+      const part = parts[match[1]!.toLowerCase().replace(/\s+/g, " ")];
+      const month = months[match[2]!.toLowerCase()]!;
       const dayIn = (year: number) => {
         if (part === "start") return new Date(year, month - 1, 1);
         if (part === "middle") return new Date(year, month - 1, 15);
@@ -238,7 +238,7 @@ function comingWeekdayParser(comingWords: string, weekdays: Record<string, numbe
       new RegExp(`(?:${comingWords})\\s+(${alternation(weekdays)})${NOT_BEFORE_WORD}`, "iu"),
     extract: (context, match) => {
       const today = startOfDay(context.refDate);
-      const weekday = weekdays[match[1].toLowerCase()];
+      const weekday = weekdays[match[1]!.toLowerCase()]!;
       const daysAhead = (weekday - today.getDay() + 7) % 7 || 7;
       today.setDate(today.getDate() + daysAhead);
       return components(today);
@@ -269,7 +269,7 @@ function lastWeekdayParser(
       ),
     extract: (context, match) => {
       const today = startOfDay(context.refDate);
-      const weekday = weekdays[match[1].toLowerCase()];
+      const weekday = weekdays[match[1]!.toLowerCase()]!;
       const daysBack = (today.getDay() - weekday + 7) % 7 || 7;
       today.setDate(today.getDate() - daysBack);
       return components(today);
@@ -313,7 +313,7 @@ const dayMonthHourParser: Parser = {
     ),
   extract: (context, match) => {
     const day = Number(match[1]);
-    const month = GERMAN_MONTHS[match[2].toLowerCase()];
+    const month = GERMAN_MONTHS[match[2]!.toLowerCase()]!;
     const hour = Number(match[3]);
     const minute = match[4] ? Number(match[4]) : 0;
     if (hour > 23 || minute > 59) return null;
@@ -390,7 +390,7 @@ const weekdayAbbreviationFilter: Refiner = {
 function isFalseWeekday(context: ParsingContext, result: ParsingResult): boolean {
   const bare = result.text.match(/^(?:am\s+)?(mo|di|mi|do|fr|sa|so)\.?$/i);
   if (!bare) return false;
-  if (!/^[A-Z][a-z]$/.test(bare[1])) return true;
+  if (!/^[A-Z][a-z]$/.test(bare[1]!)) return true;
   const before = context.text.slice(0, result.index);
   const after = context.text.slice(result.index + result.text.length);
   if (/[\p{L}\p{N}]$/u.test(before) || /^[\p{L}\p{N}]/u.test(after)) return true;

@@ -85,7 +85,7 @@ async function getOrCreateCategory(d: Database, name: string): Promise<number | 
     "#f48fb1",
     "#ffd54f",
   ];
-  const color = palette[count[0].n % palette.length];
+  const color = palette[count[0]!.n % palette.length];
   const res = await d.execute(
     "INSERT INTO categories (name, color, created_at) VALUES ($1, $2, $3)",
     [clean, color, new Date().toISOString()]
@@ -341,7 +341,7 @@ export async function syncSourceItems(
   } finally {
     notifyChanged();
   }
-  return { firstSync: before[0].n === 0 };
+  return { firstSync: before[0]!.n === 0 };
 }
 
 /** When each source last synced successfully (ISO time by source id). */

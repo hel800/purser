@@ -23,18 +23,18 @@
 
   onMount(() => {
     const unlisteners: UnlistenFn[] = [];
-    listen<string>("purser://shortcut-error", (e) => {
+    void listen<string>("purser://shortcut-error", (e) => {
       error = e.payload;
     }).then((fn) => unlisteners.push(fn));
     // recording must never survive losing focus — a keystroke meant for
     // another application could otherwise reassign the shortcut. The window
     // stays open (backend keeps it while capturing); explain what happened:
     // a combo owned by another app triggers that app and steals focus.
-    getCurrentWindow()
+    void getCurrentWindow()
       .onFocusChanged(({ payload: focused }) => {
         if (!focused && recording) {
           recording = null;
-          invoke("end_capture");
+          void invoke("end_capture");
           error =
             "Recording stopped — that combination seems to be in use by " +
             "another application (it just triggered there). Try a different one.";
@@ -48,7 +48,7 @@
     error = null;
     recording = id;
     // release our own hotkeys so the combo lands in this webview
-    invoke("begin_capture");
+    void invoke("begin_capture");
   }
 
   /** Stops a recording without assigning anything (also when the window closes). */
@@ -56,7 +56,7 @@
     if (!recording) return;
     recording = null;
     error = null;
-    invoke("end_capture");
+    void invoke("end_capture");
   }
 
   async function onKeydown(e: KeyboardEvent) {

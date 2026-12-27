@@ -11,7 +11,7 @@ const migrations = import.meta.glob<string>("../../src-tauri/migrations/*.sql", 
 /** A fresh in-memory database with every migration applied in order. */
 export function createDatabase(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
-  for (const path of Object.keys(migrations).sort()) db.exec(migrations[path]);
+  for (const path of Object.keys(migrations).sort()) db.exec(migrations[path]!);
   return db;
 }
 
