@@ -30,7 +30,7 @@
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^31.3.0",
     "svelte": "^5",
-    "svelte-check": "^4.8.1",
+    "svelte-check": "^4.8.2",
     "typescript": "^5",
     "vite": "^8",
     "vitest": "^5.1.0"
