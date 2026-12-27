@@ -54,6 +54,48 @@ fn pretty_shortcut_formats_modifiers_and_keys() {
     assert_eq!(pretty_shortcut(""), "");
 }
 
+#[test]
+fn pretty_shortcut_labels_punctuation_keys_by_the_layout() {
+    // German: VK_OEM_3 carries ö, VK_OEM_PLUS +, VK_OEM_1 ü
+    let german = |vk: u32| match vk {
+        0xC0 => Some('ö'),
+        0xBB => Some('+'),
+        0xBA => Some('ü'),
+        _ => None,
+    };
+    assert_eq!(
+        pretty_shortcut_with("ctrl+alt+backquote", german),
+        "Ctrl+Alt+Ö"
+    );
+    assert_eq!(pretty_shortcut_with("ctrl+alt+equal", german), "Ctrl+Alt++");
+    assert_eq!(pretty_shortcut_with("ctrl+semicolon", german), "Ctrl+Ü");
+    // ß (German VK_OEM_4) has no single uppercase letter: not "SS"
+    assert_eq!(
+        pretty_shortcut_with("ctrl+bracketleft", |_| Some('ß')),
+        "Ctrl+ß"
+    );
+    // letters are the same virtual key on every layout: no lookup
+    assert_eq!(pretty_shortcut_with("ctrl+alt+z", german), "Ctrl+Alt+Z");
+    // no character from the layout: the US one
+    assert_eq!(
+        pretty_shortcut_with("ctrl+alt+equal", |_| None),
+        "Ctrl+Alt+="
+    );
+    assert_eq!(pretty_shortcut_with("alt+backslash", |_| None), "Alt+\\");
+    assert_eq!(pretty_shortcut_with("alt+quote", |_| None), "Alt+'");
+}
+
+#[test]
+fn punctuation_tokens_parse_as_shortcuts() {
+    // every token the recorder can store must be one the hotkey parser reads
+    for (token, ..) in PUNCTUATION_KEYS {
+        assert!(
+            format!("ctrl+alt+{token}").parse::<Shortcut>().is_ok(),
+            "{token}"
+        );
+    }
+}
+
 // Settings
 
 #[test]
@@ -164,6 +206,14 @@ fn read_import_file_rejects_other_extensions() {
         read_import_file(&sample("README.md")).unwrap_err(),
         "only .txt and .csv files are supported."
     );
+}
+
+#[test]
+fn read_import_file_reports_a_missing_file() {
+    let dir = tempfile::tempdir().unwrap();
+    assert!(read_import_file(&dir.path().join("gone.txt"))
+        .unwrap_err()
+        .starts_with("the file can't be read ("));
 }
 
 #[test]

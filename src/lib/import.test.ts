@@ -99,7 +99,7 @@ describe("parseImport with the sample files", () => {
       notes: "Sections:\n- summary\n- numbers",
     });
     expect(items[3]).toMatchObject({ category: "team", notes: "https://example.org/team-event" });
-    expect(items[3].dueAt).toBe("2026-11-01"); // "in 3 weeks"
+    expect(items[3]!.dueAt).toBe("2026-11-01"); // "in 3 weeks"
     expect(items[4]).toMatchObject({ text: "Water plants", category: "home" });
   });
 
@@ -113,8 +113,8 @@ describe("parseImport with the sample files", () => {
       "DEMO-2328",
       "DEMO-2339",
     ]);
-    expect(items[1].dueAt).toBe("2026-12-17"); // "2026-Dec-17 00:00" is a day
-    expect(items[4].text).toBe('DEMO-2328 integrate "update of clinical evaluation" into SDLC');
+    expect(items[1]!.dueAt).toBe("2026-12-17"); // "2026-Dec-17 00:00" is a day
+    expect(items[4]!.text).toBe('DEMO-2328 integrate "update of clinical evaluation" into SDLC');
     expect(items[5]).toMatchObject({
       text: "DEMO-2339 Effectiveness check for translation training, part #2",
       category: null,
@@ -152,7 +152,7 @@ describe("parseImport with the sample files", () => {
       "Café-Termin mit Müller ‚kurz‘",
       "Angebot „Premium“ – 20 % Rabatt",
     ]);
-    expect(items[0].notes).toBe("Zahlen aus dem Controlling…");
+    expect(items[0]!.notes).toBe("Zahlen aus dem Controlling…");
   });
 
   it("rejects a CSV with an unclosed quote, naming the line", () => {
@@ -196,7 +196,7 @@ describe("runImport", () => {
 
   it("acknowledges the request, imports and reports the counts", async () => {
     await runImport({ fileName: "a.txt", csv: false, content: "call bob #work\nhttps://only.example\nbuy milk" });
-    expect(calls[0].cmd).toBe("import_started");
+    expect(calls[0]!.cmd).toBe("import_started");
     expect(argsOf(calls, "confirm_import")).toEqual([]);
     expect((await openTodos()).map((t) => t.text).sort()).toEqual(["buy milk", "call bob"]);
     expect(finished()).toEqual([
@@ -269,7 +269,7 @@ describe("runImport", () => {
       ...sql,
       "plugin:sql|execute": (args) => {
         if (String(args.query).startsWith("INSERT INTO todos") && ++inserts === 2) throw new Error("disk full");
-        return sql["plugin:sql|execute"](args);
+        return sql["plugin:sql|execute"]!(args);
       },
     });
     await runImport({ fileName: "huge.txt", csv: false, content: lines(600) });

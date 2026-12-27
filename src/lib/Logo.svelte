@@ -6,7 +6,7 @@
 
   function openMenu(e: MouseEvent) {
     e.preventDefault();
-    invoke("show_app_menu");
+    void invoke("show_app_menu");
   }
 </script>
 
@@ -15,7 +15,7 @@
   height={size}
   viewBox="0 0 64 64"
   aria-hidden="true"
-  class:menu
+  class={{ menu }}
   onclick={menu ? openMenu : undefined}
   oncontextmenu={menu ? openMenu : undefined}
 >

@@ -45,16 +45,16 @@ describe("Help", () => {
 
   it("records a new shortcut", async () => {
     await renderHelp();
-    await fireEvent.click(pens()[0]);
+    await fireEvent.click(pens()[0]!);
     expect(argsOf(calls, "begin_capture")).toHaveLength(1);
     expect(screen.getByText("Press a shortcut…")).toBeTruthy();
 
     // modifiers alone wait for the key; repeats are ignored
     await fireEvent.keyDown(window, { key: "Control", code: "ControlLeft", ctrlKey: true });
-    await fireEvent.keyDown(window, { key: "a", code: "KeyA", ctrlKey: true, repeat: true });
+    await fireEvent.keyDown(window, { key: "a", code: "KeyA", keyCode: 65, ctrlKey: true, repeat: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([]);
 
-    await fireEvent.keyDown(window, { key: "A", code: "KeyA", ctrlKey: true, shiftKey: true });
+    await fireEvent.keyDown(window, { key: "A", code: "KeyA", keyCode: 65, ctrlKey: true, shiftKey: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([{ id: "quick_add", shortcut: "ctrl+shift+a" }]);
     expect(screen.queryByText("Press a shortcut…")).toBeNull();
     expect(errorText()).toBeNull();
@@ -66,12 +66,12 @@ describe("Help", () => {
         throw "already in use";
       },
     });
-    await fireEvent.click(pens()[1]);
+    await fireEvent.click(pens()[1]!);
 
-    await fireEvent.keyDown(window, { key: "x", code: "KeyX" });
+    await fireEvent.keyDown(window, { key: "x", code: "KeyX", keyCode: 88 });
     expect(errorText()).toMatch(/Hold down a modifier/);
 
-    await fireEvent.keyDown(window, { key: "x", code: "KeyX", altKey: true });
+    await fireEvent.keyDown(window, { key: "x", code: "KeyX", keyCode: 88, altKey: true });
     expect(argsOf(calls, "set_shortcut")).toEqual([{ id: "list", shortcut: "alt+x" }]);
     expect(errorText()).toBe("already in use");
     expect(screen.getByText("Press a shortcut…")).toBeTruthy();
@@ -85,11 +85,11 @@ describe("Help", () => {
 
   it("cancels with the ✕ next to the recording, and when closed while recording", async () => {
     await renderHelp();
-    await fireEvent.click(pens()[0]);
+    await fireEvent.click(pens()[0]!);
     await fireEvent.click(screen.getByTitle("Cancel recording (Esc)"));
     expect(argsOf(calls, "end_capture")).toHaveLength(1);
 
-    await fireEvent.click(pens()[1]);
+    await fireEvent.click(pens()[1]!);
     await fireEvent.click(screen.getByTitle("Close (Esc)"));
     expect(argsOf(calls, "end_capture")).toHaveLength(2);
     expect(argsOf(calls, "close_help")).toHaveLength(1);
@@ -101,7 +101,7 @@ describe("Help", () => {
     await emit("tauri://blur");
     expect(argsOf(calls, "end_capture")).toHaveLength(0);
 
-    await fireEvent.click(pens()[0]);
+    await fireEvent.click(pens()[0]!);
     await emit("tauri://blur");
     expect(argsOf(calls, "end_capture")).toHaveLength(1);
     expect(await screen.findByText(/in use by another application/)).toBeTruthy();
@@ -117,7 +117,7 @@ describe("Help", () => {
     await renderHelp();
     const buttons = [...document.querySelectorAll<HTMLElement>("button")];
     const first = buttons[0];
-    const last = buttons[buttons.length - 1];
+    const last = buttons[buttons.length - 1]!;
 
     last.focus();
     await fireEvent.keyDown(window, { key: "Tab" });
@@ -127,7 +127,7 @@ describe("Help", () => {
     expect(document.activeElement).toBe(last);
 
     // in the middle, Tab is left to the browser
-    buttons[1].focus();
+    buttons[1]!.focus();
     await fireEvent.keyDown(window, { key: "Tab" });
     expect(document.activeElement).toBe(buttons[1]);
   });

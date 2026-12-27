@@ -3,6 +3,7 @@
   import { listen } from "@tauri-apps/api/event";
   import { invoke } from "@tauri-apps/api/core";
   import { onMount } from "svelte";
+  import type { Attachment } from "svelte/attachments";
   import { openTodos, doneTodos, markDone, markOpen, deleteTodo, updateDue, updateText, updateNotes, updateCategory, updateTodoCategory, listCategories, isReadOnly, sourceSyncTimes, type Todo, type Category } from "./lib/db";
   import { dateLanguage, formatDue, dueStatus, parseDueDate, parseDueEntry, linkify, todoLink } from "./lib/parse";
   import {
@@ -243,13 +244,13 @@
   onMount(() => {
     // settings first: the startup check must see autoUpdateCheck, and once
     // they have loaded the backend's setup() is done and can answer it
-    initSettings().then(() => lookForUpdate());
-    reload();
+    void initSettings().then(() => lookForUpdate());
+    void reload();
     // retried after a minute and after ten, since at login the network is
     // often not up yet — then daily while the tray app runs
     const updateRetries = UPDATE_RETRY_DELAYS_MS.map((ms) =>
       setTimeout(() => {
-        if (!updatePhase) lookForUpdate();
+        if (!updatePhase) void lookForUpdate();
       }, ms)
     );
     const updateTimer = setInterval(() => lookForUpdate(), UPDATE_CHECK_INTERVAL_MS);
@@ -264,9 +265,9 @@
       // manual check arriving right behind this event (tray "Check for
       // updates…" on a hidden popup) counts as that check instead of a second one
       setTimeout(() => {
-        if (shouldCheckOnShow(updatePhase, lastUpdateCheck, Date.now())) lookForUpdate();
+        if (shouldCheckOnShow(updatePhase, lastUpdateCheck, Date.now())) void lookForUpdate();
       }, 1000);
-      sources?.refresh(SOURCE_REFRESH_ON_SHOW_MS);
+      void sources?.refresh(SOURCE_REFRESH_ON_SHOW_MS);
       const state = e.payload;
       const nextView = state?.view ?? "open";
       const data = nextView === "open" ? await openTodos() : await doneTodos();
@@ -285,7 +286,7 @@
     // Settings → Refresh now
     const unlistenRefreshSources = listen("purser://refresh-sources", () => sources?.refresh());
     // sources run here too, for the same reason; a hidden popup reloads on show anyway
-    sourceSyncTimes().then((times) => (syncTimes = times));
+    void sourceSyncTimes().then((times) => (syncTimes = times));
     sources = startSourceRefresh({
       onSynced: async (id, result) => {
         delete sourceErrors[id];
@@ -305,17 +306,17 @@
       clearInterval(updateTimer);
       clearTimeout(upToDateTimer);
       updateRetries.forEach(clearTimeout);
-      unlistenCheck.then((f) => f());
-      unlisten.then((f) => f());
-      unlistenImport.then((f) => f());
-      unlistenRefreshSources.then((f) => f());
+      void unlistenCheck.then((f) => f());
+      void unlisten.then((f) => f());
+      void unlistenImport.then((f) => f());
+      void unlistenRefreshSources.then((f) => f());
     };
   });
 
   // flat index across groups follows the todos array order because
   // grouping preserves the SQL sort (category, then due date)
   let flat = $derived(groups.flatMap((g) => g.todos));
-  let selectedTodo = $derived(flat[selected] as Todo | undefined);
+  let selectedTodo = $derived(flat[selected]);
   let selectedReadOnly = $derived(selectedTodo !== undefined && isReadOnly(selectedTodo));
 
   // moving the selection to another todo auto-hides an open notes panel
@@ -358,25 +359,25 @@
   /** O, or a click on a mirrored todo's lock: opens the todo's link, if it has one. */
   function openLink(todo: Todo) {
     const link = todoLink(todo);
-    if (link) openUrl(link);
+    if (link) void openUrl(link);
   }
 
   function openAbout() {
-    invoke("open_about");
+    void invoke("open_about");
   }
 
   function openHelp() {
-    invoke("open_help");
+    void invoke("open_help");
   }
 
   function openSettings() {
-    invoke("open_settings");
+    void invoke("open_settings");
   }
 
   /** Same as tray → Import todos…; the file dialog takes focus, so the
    *  popup hides and comes back with the summary once the import is done. */
   function openImport() {
-    invoke("open_import");
+    void invoke("open_import");
   }
 
   async function switchView(v: View) {
@@ -415,7 +416,7 @@
     if (leaving) return;
     selected = idx;
     // fresh list for suggestions (quick-add may have added categories)
-    listCategories().then((c) => (allCategories = c));
+    void listCategories().then((c) => (allCategories = c));
     catMenu = { id: todo.id };
     catMenuActive = 0;
     catMenuValue = "";
@@ -513,7 +514,7 @@
   function startCatEdit(group: Group) {
     if (!group.id || catEdit) return;
     // fresh list for duplicate detection (quick-add may have added categories)
-    listCategories().then((c) => (allCategories = c));
+    void listCategories().then((c) => (allCategories = c));
     catEdit = { id: group.id, name: group.category, color: group.color ?? "#6ea8fe" };
   }
 
@@ -689,7 +690,7 @@
         break;
       case "fullView":
         // swap to the full-size view, keeping view and filters
-        invoke("open_list", { state: { view, catFilter, dueFilter } satisfies ViewState });
+        void invoke("open_list", { state: { view, catFilter, dueFilter } satisfies ViewState });
         break;
       case "installUpdate":
         await startUpdate();
@@ -707,13 +708,11 @@
     }
   }
 
-  /** Svelte action: keeps the node scrolled into view while `active` is true. */
-  function scrollIntoViewWhen(node: HTMLElement, active: boolean) {
-    function update(isActive: boolean) {
-      if (isActive) node.scrollIntoView({ block: "nearest" });
-    }
-    update(active);
-    return { update };
+  /** Attachment: scrolls the node into view when `active` becomes true. */
+  function scrollIntoViewWhen(active: boolean): Attachment<HTMLElement> {
+    return (node) => {
+      if (active) node.scrollIntoView({ block: "nearest" });
+    };
   }
 </script>
 
@@ -722,10 +721,10 @@
 <main>
   <header>
     <Logo size={20} menu />
-    <button class="tab" class:active={view === "open"} onclick={() => switchView("open")}>
+    <button class={["tab", { active: view === "open" }]} onclick={() => switchView("open")}>
       Open
     </button>
-    <button class="tab" class:active={view === "done"} onclick={() => switchView("done")}>
+    <button class={["tab", { active: view === "done" }]} onclick={() => switchView("done")}>
       Done
     </button>
     <span class="hint">Tab to switch</span>
@@ -733,8 +732,7 @@
 
   {#if updatePhase}
     <div
-      class="update"
-      class:error={updatePhase === "error" || updatePhase === "checkfailed"}
+      class={["update", { error: updatePhase === "error" || updatePhase === "checkfailed" }]}
       role="status"
     >
       {#if updatePhase === "offer"}
@@ -818,11 +816,10 @@
             {#if catEdit?.id === group.id}
               <span class="cat-editor" onfocusout={onCatEditFocusout}>
                 <input
-                  class="cat-edit"
-                  class:invalid={!catNameValid}
+                  class={["cat-edit", { invalid: !catNameValid }]}
                   bind:value={catEdit.name}
                   onkeydown={onCatEditKeydown}
-                  use:focusInput
+                  {@attach focusInput}
                   spellcheck="false"
                 />
                 <input class="cat-color" type="color" bind:value={catEdit.color} onkeydown={(e) => e.stopPropagation()} title="Category color" />
@@ -838,14 +835,18 @@
           </h2>
         {/if}
       {#each group.todos as todo (todo.id)}
-        {@const idx = flat.indexOf(todo)}
+        {const idx = $derived(flat.indexOf(todo))}
         <div
-          class="todo"
-          class:selected={idx === selected}
-          class:readonly={isReadOnly(todo)}
-          class:leaving-right={leaving?.id === todo.id && leaving.dir === "right"}
-          class:leaving-left={leaving?.id === todo.id && leaving.dir === "left"}
-          use:scrollIntoViewWhen={idx === selected}
+          class={[
+            "todo",
+            {
+              selected: idx === selected,
+              readonly: isReadOnly(todo),
+              "leaving-right": leaving?.id === todo.id && leaving.dir === "right",
+              "leaving-left": leaving?.id === todo.id && leaving.dir === "left",
+            },
+          ]}
+          {@attach scrollIntoViewWhen(idx === selected)}
           onclick={() => (selected = idx)}
           role="option"
           aria-selected={idx === selected}
@@ -866,13 +867,12 @@
             </button>
           {:else}
             <button
-              class="check"
-              class:ticked={leaving?.id === todo.id && leaving.dir === "right"}
+              class={["check", { ticked: leaving?.id === todo.id && leaving.dir === "right" }]}
               title={view === "open" ? "Mark as done" : "Move back to open"}
               onclick={(e) => {
                 e.stopPropagation();
                 selected = idx;
-                toggleSelected();
+                void toggleSelected();
               }}
             >
               {#if leaving?.id === todo.id}
@@ -888,7 +888,7 @@
               bind:value={editing.value}
               onkeydown={onEditKeydown}
               onfocusout={cancelEdit}
-              use:focusInput
+              {@attach focusInput}
               spellcheck="false"
             />
           {:else}
@@ -939,15 +939,15 @@
               bind:value={editing.value}
               onkeydown={onEditKeydown}
               onfocusout={cancelEdit}
-              use:focusInput
+              {@attach focusInput}
               placeholder={dateLanguage() === "de" ? "Fr 17 Uhr · empty = none" : "friday 5pm · empty = none"}
               spellcheck="false"
             />
-            <span class="preview" class:past={editPreview.past}>{editPreview.text}</span>
+            <span class={["preview", { past: editPreview.past }]}>{editPreview.text}</span>
           {:else}
             {#if todo.due_at}
-              {@const status = view === "open" ? dueStatus(todo.due_at) : null}
-              <span class="due" class:overdue={status === "overdue"} class:soon={status === "soon"}>
+              {const status = $derived(view === "open" ? dueStatus(todo.due_at) : null)}
+              <span class={["due", { overdue: status === "overdue", soon: status === "soon" }]}>
                 {formatDue(todo.due_at)}
               </span>
             {/if}
@@ -976,7 +976,7 @@
                   class="notes-input"
                   bind:value={notesEdit.value}
                   onkeydown={onNotesEditKeydown}
-                  use:focusInput
+                  {@attach focusInput}
                   placeholder="Notes, links, instructions… (empty removes the note)"
                   spellcheck="false"
                 ></textarea>
@@ -991,7 +991,7 @@
                       title="Open in browser"
                       onclick={(e) => {
                         e.stopPropagation();
-                        openUrl(part.value);
+                        void openUrl(part.value);
                       }}>{part.value}</button
                     >
                   {:else}{part.value}{/if}
@@ -1017,15 +1017,15 @@
     <span class="hints">
       <!-- the same keys for every todo; on a read-only one those that don't
            apply are dimmed, so the footer doesn't jump while moving -->
-      <span class="hint" class:off={selectedReadOnly}>
+      <span class={["hint", { off: selectedReadOnly }]}>
         <kbd>Enter</kbd>
         {view === "open" ? "done" : "restore"}
       </span>
       {#if view === "open"}
-        <span class="hint" class:off={selectedReadOnly}><kbd>E</kbd> edit</span>
-        <span class="hint" class:off={selectedReadOnly}><kbd>D</kbd> due date</span>
+        <span class={["hint", { off: selectedReadOnly }]}><kbd>E</kbd> edit</span>
+        <span class={["hint", { off: selectedReadOnly }]}><kbd>D</kbd> due date</span>
         <span class="hint"><kbd>C</kbd> category</span>
-        <span class="hint" class:off={selectedReadOnly}><kbd>N</kbd> note</span>
+        <span class={["hint", { off: selectedReadOnly }]}><kbd>N</kbd> note</span>
       {:else}
         <span class="hint"><kbd>Del</kbd> remove</span>
       {/if}
@@ -1044,8 +1044,7 @@
 
 {#if catMenu}
   <div
-    class="menu-backdrop"
-    class:pinned={catMenuTop !== null}
+    class={["menu-backdrop", { pinned: catMenuTop !== null }]}
     style:--menu-top={catMenuTop !== null ? `${catMenuTop}px` : null}
     role="presentation"
     onkeydown={() => {}}
@@ -1061,13 +1060,13 @@
     >
       <div class="menu-title">Change category</div>
       <ul class="menu-list">
-        <li class="menu-item create" class:active={catMenuActive === 0}>
-          <span class="menu-create-wrap" class:invalid={catMenuValue !== "" && !catMenuCreateValid}>
+        <li class={["menu-item create", { active: catMenuActive === 0 }]}>
+          <span class={["menu-create-wrap", { invalid: catMenuValue !== "" && !catMenuCreateValid }]}>
             <input
               class="menu-create-input"
               bind:this={catMenuInput}
               bind:value={catMenuValue}
-              use:focusInput
+              {@attach focusInput}
               onscroll={syncCatMenuScroll}
               oninput={catMenuInputActive}
               onfocus={catMenuInputActive}
@@ -1083,14 +1082,12 @@
         </li>
         {#each catMenuItems as item, i (item.key)}
           <li
-            class="menu-item"
-            class:active={catMenuActive === i + 1}
-            class:none={item.kind === "none"}
+            class={["menu-item", { active: catMenuActive === i + 1, none: item.kind === "none" }]}
             role="option"
             aria-selected={catMenuActive === i + 1}
             tabindex="-1"
             bind:this={catMenuRows[i]}
-            use:scrollIntoViewWhen={catMenuActive === i + 1}
+            {@attach scrollIntoViewWhen(catMenuActive === i + 1)}
             onclick={() => catMenuChoose(i + 1)}
             onkeydown={() => {}}
             onmousemove={() => (catMenuActive = i + 1)}
